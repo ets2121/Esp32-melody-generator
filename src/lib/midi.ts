@@ -192,8 +192,8 @@ void loop() {
 }
 `;
 
-tracks.forEach((_, i) => {
-  code += `
+  tracks.forEach((_, i) => {
+    let playNoteFunction = `
 void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity' : ''}) {
   if (freq == 0) {
     ledcWriteTone(LEDC_CHANNEL_${i}, 0);
@@ -202,30 +202,46 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
   }
   
   ${options.useDynamics ? 'int dutyCycle = map(velocity, 0, 127, 30, 255);' : 'int dutyCycle = 128;'}
-  
   unsigned long noteStartTime = millis();
 
-  ${options.useFade ? `
+`;
+
+    if (options.useFade) {
+      playNoteFunction += `
   // Fade In
   for (int dc = 0; dc <= dutyCycle; dc += 5) {
     if (freq > 0) ledcWrite(LEDC_CHANNEL_${i}, dc);
     delay(1);
-  }` : `ledcWrite(LEDC_CHANNEL_${i}, dutyCycle);`}
-
-  if (freq > 0) {
-      if (${options.useVibrato}) {
-          while (millis() - noteStartTime < duration) {
-              float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - noteStartTime) / 1000.0);
-              ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
-              delay(10); // Update vibrato at ~100Hz
-          }
-      } else {
-          ledcWriteTone(LEDC_CHANNEL_${i}, freq);
-          if (duration > 0) delay(duration);
-      }
   }
+`;
+    } else {
+      playNoteFunction += `
+  if (freq > 0) ledcWrite(LEDC_CHANNEL_${i}, dutyCycle);
+`;
+    }
 
-  ${options.useFade ? `
+    if (options.useVibrato) {
+      playNoteFunction += `
+  if (freq > 0) {
+    unsigned long vibratoStartTime = millis();
+    while (millis() - vibratoStartTime < duration) {
+      float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - vibratoStartTime) / 1000.0);
+      ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
+      delay(10); // Update vibrato at ~100Hz
+    }
+  }
+`;
+    } else {
+      playNoteFunction += `
+  if (freq > 0) {
+    ledcWriteTone(LEDC_CHANNEL_${i}, freq);
+    if (duration > 0) delay(duration);
+  }
+`;
+    }
+
+    if (options.useFade) {
+      playNoteFunction += `
   // Fade Out
   unsigned long fadeOutStartTime = millis();
   while(millis() - fadeOutStartTime < 50) { // 50ms fade out
@@ -233,12 +249,16 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
     if (dc < 0) dc = 0;
     ledcWrite(LEDC_CHANNEL_${i}, dc);
     delay(1);
-  }` : ''}
-  
+  }
+`;
+    }
+
+    playNoteFunction += `
   ledcWriteTone(LEDC_CHANNEL_${i}, 0); // Stop tone
 }
 `;
-});
+    code += playNoteFunction;
+  });
 
   return code;
 }
