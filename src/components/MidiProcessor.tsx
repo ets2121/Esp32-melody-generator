@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, useActionState, useRef } from "react";
-import { UploadCloud, Download, Loader2, Copy, Play, Square } from "lucide-react";
+import { UploadCloud, Download, Loader2, Copy, Play, Square, Music } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
 import type { MidiData, Track } from "@/lib/types";
@@ -30,34 +30,56 @@ export default function MidiProcessor() {
   const [gpioPin, setGpioPin] = useState<number>(4);
   
   const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
-  const synth = useRef<Tone.PolySynth | null>(null);
+  const synths = useRef<Tone.PolySynth[]>([]);
 
   useEffect(() => {
-    synth.current = new Tone.PolySynth(Tone.Synth).toDestination();
-    return () => {
-      synth.current?.dispose();
+    // This effect runs once on mount to initialize Tone.js
+    // It will be triggered by user interaction later.
+    const setupSynths = () => {
+       if (midiData && synths.current.length === 0) {
+        synths.current = midiData.tracks.map(() => new Tone.PolySynth(Tone.Synth).toDestination());
+      }
     };
-  }, []);
+    setupSynths();
+    return () => {
+      synths.current.forEach(synth => synth.dispose());
+      synths.current = [];
+      Tone.Transport.stop();
+      Tone.Transport.cancel();
+    };
+  }, [midiData]);
+
 
   const stopPlayback = () => {
     Tone.Transport.stop();
     Tone.Transport.cancel();
+    // Release all notes on all synths
+    synths.current.forEach(synth => synth.releaseAll());
     setPlayingState({ isPlaying: false, trackIndex: null });
   };
   
-  const playTrack = async (track: Track, isFullSong: boolean = false) => {
-    if (playingState.isPlaying) {
+  const playTrack = async (trackIndex: number) => {
+    if (playingState.isPlaying && playingState.trackIndex === trackIndex) {
       stopPlayback();
       return;
     }
+
+    if (playingState.isPlaying) {
+      stopPlayback();
+    }
   
     await Tone.start();
+
+    if (!midiData) return;
+    const track = midiData.tracks[trackIndex];
+    const synth = synths.current[trackIndex];
+    if (!track || !synth) return;
     
-    setPlayingState({ isPlaying: true, trackIndex: isFullSong ? -1 : midiData?.tracks.indexOf(track) ?? null });
+    setPlayingState({ isPlaying: true, trackIndex: trackIndex });
   
     const now = Tone.now();
     track.notes.forEach((note) => {
-      synth.current?.triggerAttackRelease(
+      synth.triggerAttackRelease(
         note.name,
         note.duration,
         note.time + now,
@@ -66,15 +88,66 @@ export default function MidiProcessor() {
     });
   
     const totalDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
+    
     Tone.Transport.scheduleOnce(() => {
-      stopPlayback();
+      // Only stop if this track is still the one playing
+      if (playingState.trackIndex === trackIndex) {
+          stopPlayback();
+      }
     }, now + totalDuration);
   
-    Tone.Transport.start();
+    Tone.Transport.start(now);
   };
+
+  const playAllTracks = async () => {
+    if (playingState.isPlaying && playingState.trackIndex === -1) {
+      stopPlayback();
+      return;
+    }
+
+    if (playingState.isPlaying) {
+      stopPlayback();
+    }
+  
+    await Tone.start();
+    if (!midiData) return;
+
+    setPlayingState({ isPlaying: true, trackIndex: -1 });
+
+    const now = Tone.now();
+    let maxDuration = 0;
+
+    midiData.tracks.forEach((track, index) => {
+      const synth = synths.current[index];
+      if (synth && track.notes.length > 0) {
+        track.notes.forEach((note) => {
+          synth.triggerAttackRelease(
+            note.name,
+            note.duration,
+            note.time + now,
+            note.velocity
+          );
+        });
+        const trackDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
+        if (trackDuration > maxDuration) {
+          maxDuration = trackDuration;
+        }
+      }
+    });
+
+    Tone.Transport.scheduleOnce(() => {
+        if (playingState.trackIndex === -1) {
+            stopPlayback();
+        }
+    }, now + maxDuration);
+
+    Tone.Transport.start(now);
+  };
+
 
   useEffect(() => {
     if (formState.data) {
+      stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
       setSelectedTrackIndex(formState.data.melodyTrackIndex);
     }
@@ -152,7 +225,13 @@ export default function MidiProcessor() {
           <Card>
             <CardHeader>
               <CardTitle>2. Select a Track</CardTitle>
-              <CardDescription>We've auto-selected the likely melody. You can choose another.</CardDescription>
+              <div className="flex justify-between items-center">
+                <CardDescription>We've auto-selected the likely melody. You can choose another.</CardDescription>
+                <Button onClick={playAllTracks} variant="outline" size="sm" >
+                    {playingState.isPlaying && playingState.trackIndex === -1 ? <Square className="mr-2" /> : <Music className="mr-2" />}
+                    {playingState.isPlaying && playingState.trackIndex === -1 ? 'Stop' : 'Play All'}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <RadioGroup value={String(selectedTrackIndex)} onValueChange={(val) => setSelectedTrackIndex(Number(val))}>
@@ -181,7 +260,7 @@ export default function MidiProcessor() {
                            <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => playTrack(track)}
+                              onClick={() => playTrack(index)}
                               disabled={track.notes.length === 0}
                             >
                               {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
