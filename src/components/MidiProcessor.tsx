@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition, useEffect, useActionState } from "react";
-import { UploadCloud, Download, Loader2, Copy } from "lucide-react";
+import { useState, useTransition, useEffect, useActionState, useRef } from "react";
+import { UploadCloud, Download, Loader2, Copy, Play, Square } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
-import type { MidiData } from "@/lib/types";
+import type { MidiData, Track } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import * as Tone from "tone";
 
 const initialState: { data: MidiData | null; error: string | null } = {
   data: null,
@@ -27,6 +28,50 @@ export default function MidiProcessor() {
   const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
   const [generatedCode, setGeneratedCode] = useState<string>("");
   const [gpioPin, setGpioPin] = useState<number>(4);
+  
+  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
+  const synth = useRef<Tone.PolySynth | null>(null);
+
+  useEffect(() => {
+    synth.current = new Tone.PolySynth(Tone.Synth).toDestination();
+    return () => {
+      synth.current?.dispose();
+    };
+  }, []);
+
+  const stopPlayback = () => {
+    Tone.Transport.stop();
+    Tone.Transport.cancel();
+    setPlayingState({ isPlaying: false, trackIndex: null });
+  };
+  
+  const playTrack = async (track: Track, isFullSong: boolean = false) => {
+    if (playingState.isPlaying) {
+      stopPlayback();
+      return;
+    }
+  
+    await Tone.start();
+    
+    setPlayingState({ isPlaying: true, trackIndex: isFullSong ? -1 : midiData?.tracks.indexOf(track) ?? null });
+  
+    const now = Tone.now();
+    track.notes.forEach((note) => {
+      synth.current?.triggerAttackRelease(
+        note.name,
+        note.duration,
+        note.time + now,
+        note.velocity
+      );
+    });
+  
+    const totalDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
+    Tone.Transport.scheduleOnce(() => {
+      stopPlayback();
+    }, now + totalDuration);
+  
+    Tone.Transport.start();
+  };
 
   useEffect(() => {
     if (formState.data) {
@@ -75,6 +120,8 @@ export default function MidiProcessor() {
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    stopPlayback();
+    setMidiData(null);
     startTransition(() => {
       formAction(new FormData(event.currentTarget));
     });
@@ -116,6 +163,7 @@ export default function MidiProcessor() {
                       <TableHead>Track</TableHead>
                       <TableHead>Instrument</TableHead>
                       <TableHead className="text-right">Notes</TableHead>
+                      <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -129,6 +177,17 @@ export default function MidiProcessor() {
                         </TableCell>
                         <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
                         <TableCell className="text-right">{track.notes.length}</TableCell>
+                        <TableCell>
+                           <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => playTrack(track)}
+                              disabled={track.notes.length === 0}
+                            >
+                              {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                              <span className="sr-only">Play track</span>
+                            </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
