@@ -31,30 +31,34 @@ export default function MidiProcessor() {
   
   const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
   const synths = useRef<Tone.PolySynth[]>([]);
+  const scheduledEvents = useRef<number[]>([]);
 
   useEffect(() => {
-    // This effect runs once on mount to initialize Tone.js
-    // It will be triggered by user interaction later.
-    const setupSynths = () => {
-       if (midiData && synths.current.length === 0) {
-        synths.current = midiData.tracks.map(() => new Tone.PolySynth(Tone.Synth).toDestination());
-      }
-    };
-    setupSynths();
     return () => {
-      synths.current.forEach(synth => synth.dispose());
-      synths.current = [];
-      Tone.Transport.stop();
-      Tone.Transport.cancel();
+      // Cleanup on unmount
+      stopPlayback();
     };
-  }, [midiData]);
+  }, []);
 
+  const setupSynths = (tracks: Track[]) => {
+      // Dispose old synths
+      synths.current.forEach(synth => synth.dispose());
+      // Create new synths for the new tracks
+      synths.current = tracks.map(() => new Tone.PolySynth(Tone.Synth).toDestination());
+  };
 
   const stopPlayback = () => {
     Tone.Transport.stop();
     Tone.Transport.cancel();
-    // Release all notes on all synths
-    synths.current.forEach(synth => synth.releaseAll());
+    scheduledEvents.current.forEach(id => Tone.Transport.clear(id));
+    scheduledEvents.current = [];
+    if (synths.current) {
+        synths.current.forEach(synth => {
+            if(synth && !synth.disposed) {
+                synth.releaseAll();
+            }
+        });
+    }
     setPlayingState({ isPlaying: false, trackIndex: null });
   };
   
@@ -78,24 +82,22 @@ export default function MidiProcessor() {
     setPlayingState({ isPlaying: true, trackIndex: trackIndex });
   
     const now = Tone.now();
+    const events: number[] = [];
     track.notes.forEach((note) => {
-      synth.triggerAttackRelease(
-        note.name,
-        note.duration,
-        note.time + now,
-        note.velocity
-      );
+      const eventId = Tone.Transport.schedule((time) => {
+        synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+      }, note.time);
+      events.push(eventId);
     });
   
     const totalDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
+    const stopEvent = Tone.Transport.schedule(() => {
+      stopPlayback();
+    }, totalDuration);
+    events.push(stopEvent);
     
-    Tone.Transport.scheduleOnce(() => {
-      // Only stop if this track is still the one playing
-      if (playingState.trackIndex === trackIndex) {
-          stopPlayback();
-      }
-    }, now + totalDuration);
-  
+    scheduledEvents.current = events;
+
     Tone.Transport.start(now);
   };
 
@@ -116,18 +118,18 @@ export default function MidiProcessor() {
 
     const now = Tone.now();
     let maxDuration = 0;
+    const events: number[] = [];
 
     midiData.tracks.forEach((track, index) => {
       const synth = synths.current[index];
       if (synth && track.notes.length > 0) {
         track.notes.forEach((note) => {
-          synth.triggerAttackRelease(
-            note.name,
-            note.duration,
-            note.time + now,
-            note.velocity
-          );
+           const eventId = Tone.Transport.schedule((time) => {
+            synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+          }, note.time);
+          events.push(eventId);
         });
+
         const trackDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
         if (trackDuration > maxDuration) {
           maxDuration = trackDuration;
@@ -135,11 +137,12 @@ export default function MidiProcessor() {
       }
     });
 
-    Tone.Transport.scheduleOnce(() => {
-        if (playingState.trackIndex === -1) {
-            stopPlayback();
-        }
-    }, now + maxDuration);
+    const stopEvent = Tone.Transport.schedule(() => {
+        stopPlayback();
+    }, maxDuration);
+    events.push(stopEvent);
+
+    scheduledEvents.current = events;
 
     Tone.Transport.start(now);
   };
@@ -149,6 +152,7 @@ export default function MidiProcessor() {
     if (formState.data) {
       stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
+      setupSynths(formState.data.tracks);
       setSelectedTrackIndex(formState.data.melodyTrackIndex);
     }
     if (formState.error) {
