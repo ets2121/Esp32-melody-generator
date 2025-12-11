@@ -153,7 +153,7 @@ export default function MidiProcessor() {
       const code = generateEsp32Code(selectedTrack, gpioPin, codeOptions);
       setGeneratedCode(code);
     } else {
-      setGeneratedCode("// Select a track and assign a GPIO pin to generate code.");
+      setGeneratedCode("// Select a track to generate code.");
     }
   }, [midiData, selectedTrackIndex, codeOptions, gpioPin]);
 
@@ -164,7 +164,7 @@ export default function MidiProcessor() {
     a.href = url;
     a.download = "MidiMelody.ino";
     document.body.appendChild(a);
-    a.click();
+a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     toast({ title: "Success!", description: "Your code has been downloaded." });
@@ -331,7 +331,7 @@ export default function MidiProcessor() {
                 </div>
 
                 <div className="relative">
-                  <pre className="bg-muted/10 p-4 rounded-md overflow-x-auto h-80 text-sm font-code">
+                  <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
                     <code>{generatedCode}</code>
                   </pre>
                   <div className="absolute top-2 right-2 flex gap-2">

@@ -104,47 +104,35 @@ struct NoteDef {
 
 `;
 
-  if (!track || track.notes.length === 0) {
+  if (!track.notes || track.notes.length === 0) {
       code += `const NoteDef melody[] = {};\n`;
       code += `const int numNotes = 0;\n`;
   } else {
-    const timedEvents: { time: number, type: 'on' | 'off', freq: number, name: string, velocity: number, duration: number }[] = [];
-    track.notes.forEach(note => {
-      const frequency = Math.round(midiNoteToFrequency(note.midi));
-      timedEvents.push({ time: note.time, type: 'on', freq: frequency, name: note.name, velocity: Math.round(note.velocity * 127), duration: note.duration });
-      timedEvents.push({ time: note.time + note.duration, type: 'off', freq: frequency, name: note.name, velocity: 0, duration: 0 });
-    });
-
-    timedEvents.sort((a, b) => a.time - b.time);
-
+    // Create a continuous sequence of notes and pauses.
+    // Sort notes by time to process them in order.
+    const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+    
     let codeNotes: string[] = [];
     let lastTime = 0;
-    
-    // This logic creates a sequence of notes and pauses from the MIDI data
-    for (let j = 0; j < timedEvents.length; j++) {
-      const event = timedEvents[j];
-      const duration = Math.round((event.time - lastTime) * 1000);
-      
-      if (duration > 5) {
-          const activeNotes = timedEvents.filter(e => e.type === 'on' && e.time <= lastTime && (e.time + e.duration) > lastTime);
-          const lastNote = activeNotes[activeNotes.length - 1];
 
-          let freq = 0;
-          let velocity = 0;
-          let name = "// pause";
-          if(lastNote) {
-              freq = lastNote.freq;
-              velocity = lastNote.velocity;
-              name = `// ${lastNote.name}`;
-          }
+    for (const note of sortedNotes) {
+        const pauseDuration = Math.round((note.time - lastTime) * 1000);
+        if (pauseDuration > 10) {
+            codeNotes.push(`  {0, ${pauseDuration}${options.useDynamics ? ", 0" : ""}}, // pause`);
+        }
 
-          if (options.useDynamics) {
-              codeNotes.push(`  {${freq}, ${duration}, ${velocity}},${name}`);
-          } else {
-              codeNotes.push(`  {${freq}, ${duration}},${name}`);
-          }
-      }
-      lastTime = event.time;
+        const noteDuration = Math.round(note.duration * 1000);
+        const frequency = Math.round(midiNoteToFrequency(note.midi));
+        const velocity = Math.round(note.velocity * 127);
+        
+        let noteString = `  {${frequency}, ${noteDuration}`;
+        if (options.useDynamics) {
+            noteString += `, ${velocity}`;
+        }
+        noteString += `}, // ${note.name}`;
+        codeNotes.push(noteString);
+
+        lastTime = note.time + note.duration;
     }
     
     code += `const NoteDef melody[] = {\n${codeNotes.join('\n')}\n};\n`;
@@ -160,40 +148,70 @@ void setup() {
   Serial.println("MidiMelody player started!");
 }
 
-int current_note_index = 0;
-unsigned long note_start_time = 0;
-
 void loop() {
-  unsigned long current_time = millis();
-
-  if (current_note_index < numNotes) {
-    // Check if the current note has finished playing
-    if (current_time - note_start_time >= melody[current_note_index].duration) {
-      note_start_time = current_time; // Start time for the new note
-      const auto& note = melody[current_note_index];
-      playNote(note.freq, note.duration${options.useDynamics ? ', note.velocity' : ''});
-      current_note_index++;
-    }
-  } else {
-    // Melody finished, silence the buzzer
-    ledcWriteTone(LEDC_CHANNEL, 0);
-    Serial.println("Melody finished. Restarting in 5 seconds.");
-    delay(5000);
-    current_note_index = 0;
-    note_start_time = millis();
+  for (int i = 0; i < numNotes; i++) {
+    playNote(melody[i].freq, melody[i].duration${options.useDynamics ? ', melody[i].velocity' : ''});
   }
+  Serial.println("Melody finished. Restarting in 5 seconds.");
+  delay(5000); // Wait 5 seconds before repeating
 }
 `;
 
-  let playNoteFunction = `
+ let playNoteFunction = `
 void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : ''}) {
+  if (duration <= 0) return;
+
   if (freq > 0) {
-    ${options.useDynamics ? 'int dutyCycle = map(velocity, 0, 127, 30, 255);' : 'int dutyCycle = 128;'}
+`;
+
+  if (options.useDynamics) {
+    playNoteFunction += '    int dutyCycle = map(velocity, 0, 127, 30, 255);\n';
+  } else {
+    playNoteFunction += '    int dutyCycle = 128;\n';
+  }
+
+  if (options.useVibrato) {
+    playNoteFunction += `
+    unsigned long noteStartTime = millis();
+    while (millis() - noteStartTime < duration) {
+      float vibrato = 1.0 + VIBRATO_DEPTH * sin(2 * PI * VIBRATO_SPEED * (millis() - noteStartTime) / 1000.0);
+      ledcWriteTone(LEDC_CHANNEL, freq * vibrato);
+      ledcWrite(LEDC_CHANNEL, dutyCycle);
+      delay(1); // Small delay to allow for vibrato effect
+    }
+`;
+  } else if (options.useFade) {
+    playNoteFunction += `
+    int fadeTime = duration / 10;
+    if (fadeTime == 0) fadeTime = 1;
+    // Fade In
+    for (int dc = 0; dc < dutyCycle; dc += 5) {
+      ledcWrite(LEDC_CHANNEL, dc);
+      delay(fadeTime / (dutyCycle/5));
+    }
+    ledcWrite(LEDC_CHANNEL, dutyCycle);
+    delay(duration - (2 * fadeTime));
+
+    // Fade Out
+    for (int dc = dutyCycle; dc > 0; dc -= 5) {
+      ledcWrite(LEDC_CHANNEL, dc);
+      delay(fadeTime / (dutyCycle/5));
+    }
+`;
+  } else {
+    playNoteFunction += `
     ledcWriteTone(LEDC_CHANNEL, freq);
     ledcWrite(LEDC_CHANNEL, dutyCycle);
+    delay(duration);
+`;
+  }
+
+  playNoteFunction += `
   } else {
     ledcWriteTone(LEDC_CHANNEL, 0); // Silence for a pause
+    delay(duration);
   }
+  ledcWriteTone(LEDC_CHANNEL, 0); // Stop tone after duration
 }
 `;
   code += playNoteFunction;
