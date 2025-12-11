@@ -32,6 +32,12 @@ export default function MidiProcessor() {
   const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
   const synths = useRef<Tone.PolySynth[]>([]);
   const scheduledEvents = useRef<number[]>([]);
+  const currentlyPlayingRef = useRef<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
+
+  useEffect(() => {
+    currentlyPlayingRef.current = playingState;
+  }, [playingState]);
+
 
   useEffect(() => {
     return () => {
@@ -85,15 +91,21 @@ export default function MidiProcessor() {
     const events: number[] = [];
     track.notes.forEach((note) => {
       const eventId = Tone.Transport.schedule((time) => {
-        synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+        // Ensure synth is still valid and not disposed
+        if (synth && !synth.disposed) {
+          synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+        }
       }, note.time);
       events.push(eventId);
     });
   
     const totalDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
-    const stopEvent = Tone.Transport.schedule(() => {
-      stopPlayback();
-    }, totalDuration);
+    const stopEvent = Tone.Transport.scheduleOnce(() => {
+      // Check ref to see if we should stop. This prevents race conditions.
+      if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === trackIndex) {
+        stopPlayback();
+      }
+    }, totalDuration + 0.5); // Add a small buffer
     events.push(stopEvent);
     
     scheduledEvents.current = events;
@@ -125,7 +137,9 @@ export default function MidiProcessor() {
       if (synth && track.notes.length > 0) {
         track.notes.forEach((note) => {
            const eventId = Tone.Transport.schedule((time) => {
-            synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+            if (synth && !synth.disposed) {
+              synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+            }
           }, note.time);
           events.push(eventId);
         });
@@ -137,9 +151,11 @@ export default function MidiProcessor() {
       }
     });
 
-    const stopEvent = Tone.Transport.schedule(() => {
+    const stopEvent = Tone.Transport.scheduleOnce(() => {
+      if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === -1) {
         stopPlayback();
-    }, maxDuration);
+      }
+    }, maxDuration + 0.5);
     events.push(stopEvent);
 
     scheduledEvents.current = events;
