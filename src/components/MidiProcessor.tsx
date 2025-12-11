@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, useActionState, useRef } from "react";
-import { UploadCloud, Download, Loader2, Copy, Play, Square, Music, SlidersHorizontal } from "lucide-react";
+import { UploadCloud, Download, Loader2, Copy, Play, Square, Music, SlidersHorizontal, Settings } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
 import type { MidiData, Track, CodeGenerationOptions } from "@/lib/types";
@@ -21,6 +21,8 @@ const initialState: { data: MidiData | null; error: string | null } = {
   error: null,
 };
 
+const defaultPins = [25, 26, 33, 32, 27, 14, 12, 13];
+
 export default function MidiProcessor() {
   const [formState, formAction] = useActionState(parseMidiFile, initialState);
   const [isPending, startTransition] = useTransition();
@@ -28,6 +30,7 @@ export default function MidiProcessor() {
 
   const [midiData, setMidiData] = useState<MidiData | null>(null);
   const [selectedTrackIndices, setSelectedTrackIndices] = useState<number[]>([]);
+  const [trackPins, setTrackPins] = useState<number[]>([]);
   const [generatedCode, setGeneratedCode] = useState<string>("");
   
   const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
@@ -130,13 +133,13 @@ export default function MidiProcessor() {
     }
   };
 
-
   useEffect(() => {
     if (formState.data) {
       stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
       setupSynths(formState.data.tracks);
       setSelectedTrackIndices([formState.data.melodyTrackIndex]); // Default to selecting the auto-detected melody track
+      setTrackPins(formState.data.tracks.map((_, i) => defaultPins[i % defaultPins.length]));
     }
     if (formState.error) {
       toast({
@@ -150,12 +153,13 @@ export default function MidiProcessor() {
   useEffect(() => {
     if (midiData && selectedTrackIndices.length > 0) {
       const selectedTracks = selectedTrackIndices.map(i => midiData.tracks[i]);
-      const code = generateEsp32Code(selectedTracks, codeOptions);
+      const selectedPins = selectedTrackIndices.map(i => trackPins[i]);
+      const code = generateEsp32Code(selectedTracks, selectedPins, codeOptions);
       setGeneratedCode(code);
     } else {
-      setGeneratedCode("// Select one or more tracks to generate code.");
+      setGeneratedCode("// Select one or more tracks and assign GPIO pins to generate code.");
     }
-  }, [midiData, selectedTrackIndices, codeOptions]);
+  }, [midiData, selectedTrackIndices, codeOptions, trackPins]);
 
   const handleDownload = () => {
     const blob = new Blob([generatedCode], { type: "text/plain" });
@@ -193,6 +197,7 @@ export default function MidiProcessor() {
     stopPlayback();
     setMidiData(null);
     setSelectedTrackIndices([]);
+    setTrackPins([]);
     startTransition(() => {
       formAction(formData);
     });
@@ -201,12 +206,18 @@ export default function MidiProcessor() {
   const handleTrackSelection = (index: number, checked: boolean) => {
     setSelectedTrackIndices(prev => {
       if (checked) {
-        return [...prev, index];
+        return [...prev, index].sort((a,b) => a - b);
       } else {
         return prev.filter(i => i !== index);
       }
     });
   };
+
+  const handlePinChange = (index: number, pin: string) => {
+    const newPins = [...trackPins];
+    newPins[index] = parseInt(pin, 10) || 0;
+    setTrackPins(newPins);
+  }
 
   return (
     <div className="space-y-8">
@@ -222,7 +233,7 @@ export default function MidiProcessor() {
         </DialogContent>
       </Dialog>
     
-      <Card className="w-full max-w-4xl mx-auto">
+      <Card className="w-full max-w-5xl mx-auto">
         <CardHeader>
           <CardTitle>1. Upload MIDI File</CardTitle>
           <CardDescription>Select a .mid file from your computer.</CardDescription>
@@ -241,12 +252,12 @@ export default function MidiProcessor() {
       </Card>
 
       {midiData && (
-        <div className="grid lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500">
+        <div className="grid lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500 max-w-5xl mx-auto">
           <Card className="lg:col-span-3">
             <CardHeader>
-              <CardTitle>2. Select Tracks</CardTitle>
+              <CardTitle>2. Select Tracks & Assign Pins</CardTitle>
               <div className="flex flex-wrap gap-2 justify-between items-center">
-                <CardDescription>Choose one or more tracks to play or generate code.</CardDescription>
+                <CardDescription>Choose tracks and set their GPIO pins.</CardDescription>
                 <div className="flex gap-2">
                    <Button onClick={() => playTracks(selectedTrackIndices, 'selected')} variant="outline" size="sm" disabled={selectedTrackIndices.length === 0}>
                        {playingState.isPlaying && playingState.trackIndex === 'selected' ? <Square className="mr-2" /> : <Play className="mr-2" />}
@@ -267,6 +278,7 @@ export default function MidiProcessor() {
                       <TableHead className="w-[40px]"></TableHead>
                       <TableHead>Track</TableHead>
                       <TableHead>Instrument</TableHead>
+                      <TableHead className="w-[100px] text-center">GPIO Pin</TableHead>
                       <TableHead className="text-right">Notes</TableHead>
                       <TableHead className="w-[50px] text-right">Play</TableHead>
                     </TableRow>
@@ -289,6 +301,15 @@ export default function MidiProcessor() {
                           )}
                         </TableCell>
                         <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
+                        <TableCell>
+                          <Input
+                            type="number"
+                            className="h-8 w-20 text-center"
+                            value={trackPins[index] || ''}
+                            onChange={(e) => handlePinChange(index, e.target.value)}
+                            aria-label={`GPIO Pin for track ${index + 1}`}
+                            />
+                        </TableCell>
                         <TableCell className="text-right">{track.notes.length}</TableCell>
                         <TableCell className="text-right">
                            <Button
@@ -318,7 +339,7 @@ export default function MidiProcessor() {
               <div className="space-y-6">
                  <div>
                   <h4 className="font-medium mb-3 flex items-center">
-                    <SlidersHorizontal className="mr-2 h-4 w-4" />
+                    <Settings className="mr-2 h-4 w-4" />
                     Code Generation Options
                   </h4>
                   <div className="space-y-3 pl-2">
@@ -338,7 +359,7 @@ export default function MidiProcessor() {
                 </div>
 
                 <div className="relative">
-                  <pre className="bg-card-foreground/5 p-4 rounded-md overflow-x-auto h-80 text-sm font-code">
+                  <pre className="bg-muted/10 p-4 rounded-md overflow-x-auto h-80 text-sm font-code">
                     <code>{generatedCode}</code>
                   </pre>
                   <div className="absolute top-2 right-2 flex gap-2">

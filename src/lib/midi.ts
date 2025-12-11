@@ -64,14 +64,15 @@ function midiNoteToFrequency(midiNote: number): number {
 // Generate ESP32 code from one or more tracks
 export function generateEsp32Code(
   tracks: Track[],
+  pins: number[],
   options: CodeGenerationOptions
 ): string {
   if (!tracks || tracks.length === 0) {
     return "// No tracks selected to generate code.";
   }
-
-  const defaultPins = [25, 26, 33, 32, 27, 14, 12, 13];
-  const trackPins = tracks.map((_, i) => defaultPins[i % defaultPins.length]);
+  if (tracks.length !== pins.length) {
+    return "// Error: Mismatch between selected tracks and assigned pins.";
+  }
 
   let code = `/*
  * MidiMelody - ESP32 Buzzer Code
@@ -95,8 +96,8 @@ const float VIBRATO_SPEED = 10.0; // 10 Hz
 
   tracks.forEach((track, i) => {
     code += `
-// --- Track ${i + 1}: ${track.name || `Track ${track.channel}`} on Pin ${trackPins[i]} ---
-const int BUZZER_PIN_${i} = ${trackPins[i]};
+// --- Track ${i + 1}: ${track.name || `Track ${track.channel}`} on Pin ${pins[i]} ---
+const int BUZZER_PIN_${i} = ${pins[i]};
 const int LEDC_CHANNEL_${i} = ${i};
 
 struct NoteDef_${i} {
@@ -206,6 +207,8 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
 
 `;
 
+    let mainLoopDuration = "duration";
+
     if (options.useFade) {
       playNoteFunction += `
   // Fade In
@@ -220,11 +223,16 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
 `;
     }
 
+    if (options.useFade) {
+      mainLoopDuration = "duration > 100 ? duration - 100 : 0"; // 50ms in, 50ms out
+    }
+    
     if (options.useVibrato) {
       playNoteFunction += `
   if (freq > 0) {
     unsigned long vibratoStartTime = millis();
-    while (millis() - vibratoStartTime < duration) {
+    unsigned long vibratoDuration = ${mainLoopDuration};
+    while (millis() - vibratoStartTime < vibratoDuration) {
       float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - vibratoStartTime) / 1000.0);
       ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
       delay(10); // Update vibrato at ~100Hz
@@ -235,7 +243,8 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
       playNoteFunction += `
   if (freq > 0) {
     ledcWriteTone(LEDC_CHANNEL_${i}, freq);
-    if (duration > 0) delay(duration);
+    unsigned long holdDuration = ${mainLoopDuration};
+    if (holdDuration > 0) delay(holdDuration);
   }
 `;
     }
