@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
-import { useFormState } from "react-dom";
+import { useState, useTransition, useEffect, useActionState } from "react";
 import { UploadCloud, Download, Loader2, Copy } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
@@ -20,7 +19,7 @@ const initialState: { data: MidiData | null; error: string | null } = {
 };
 
 export default function MidiProcessor() {
-  const [formState, formAction] = useFormState(parseMidiFile, initialState);
+  const [formState, formAction] = useActionState(parseMidiFile, initialState);
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
 
