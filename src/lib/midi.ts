@@ -197,33 +197,40 @@ tracks.forEach((_, i) => {
 void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity' : ''}) {
   if (freq == 0) {
     ledcWriteTone(LEDC_CHANNEL_${i}, 0);
-    delay(duration);
+    if (duration > 0) delay(duration);
     return;
   }
   
-  ${options.useDynamics ? 'int dutyCycle = map(velocity, 0, 127, 50, 255);' : 'int dutyCycle = 128;'}
+  ${options.useDynamics ? 'int dutyCycle = map(velocity, 0, 127, 30, 255);' : 'int dutyCycle = 128;'}
+  
+  unsigned long noteStartTime = millis();
+
   ${options.useFade ? `
   // Fade In
-  for (int dc = 0; dc <= dutyCycle; dc+=5) {
-    ledcWrite(LEDC_CHANNEL_${i}, dc);
+  for (int dc = 0; dc <= dutyCycle; dc += 5) {
+    if (freq > 0) ledcWrite(LEDC_CHANNEL_${i}, dc);
     delay(1);
   }` : `ledcWrite(LEDC_CHANNEL_${i}, dutyCycle);`}
 
-  if (${options.useVibrato}) {
-    unsigned long noteStartTime = millis();
-    while(millis() - noteStartTime < duration) {
-      float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - noteStartTime) / 1000.0);
-      ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
-      delay(10); // Update vibrato at ~100Hz
-    }
-  } else {
-     ledcWriteTone(LEDC_CHANNEL_${i}, freq);
-     delay(duration);
+  if (freq > 0) {
+      if (${options.useVibrato}) {
+          while (millis() - noteStartTime < duration) {
+              float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - noteStartTime) / 1000.0);
+              ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
+              delay(10); // Update vibrato at ~100Hz
+          }
+      } else {
+          ledcWriteTone(LEDC_CHANNEL_${i}, freq);
+          if (duration > 0) delay(duration);
+      }
   }
 
   ${options.useFade ? `
   // Fade Out
-  for (int dc = dutyCycle; dc >= 0; dc-=5) {
+  unsigned long fadeOutStartTime = millis();
+  while(millis() - fadeOutStartTime < 50) { // 50ms fade out
+    int dc = dutyCycle - map(millis() - fadeOutStartTime, 0, 50, 0, dutyCycle);
+    if (dc < 0) dc = 0;
     ledcWrite(LEDC_CHANNEL_${i}, dc);
     delay(1);
   }` : ''}
