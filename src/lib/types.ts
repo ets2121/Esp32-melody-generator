@@ -1,0 +1,24 @@
+export interface Note {
+  name: string;
+  midi: number;
+  velocity: number;
+  time: number;
+  duration: number;
+}
+
+export interface Track {
+  name: string;
+  notes: Note[];
+  instrument: string;
+  channel: number;
+}
+
+export interface ParsedMidi {
+  tracks: Track[];
+  bpm: number;
+  ppq: number; // pulses per quarter, aka ticks per beat
+}
+
+export interface MidiData extends ParsedMidi {
+  melodyTrackIndex: number;
+}
