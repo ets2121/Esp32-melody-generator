@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
-import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 
 const initialState: { data: MidiData | null; error: string | null } = {
@@ -21,16 +21,14 @@ const initialState: { data: MidiData | null; error: string | null } = {
   error: null,
 };
 
-const defaultPins = [25, 26, 33, 32, 27, 14, 12, 13];
-
 export default function MidiProcessor() {
   const [formState, formAction] = useActionState(parseMidiFile, initialState);
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
 
   const [midiData, setMidiData] = useState<MidiData | null>(null);
-  const [selectedTrackIndices, setSelectedTrackIndices] = useState<number[]>([]);
-  const [trackPins, setTrackPins] = useState<number[]>([]);
+  const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
+  const [gpioPin, setGpioPin] = useState<number>(25);
   const [generatedCode, setGeneratedCode] = useState<string>("");
   
   const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
@@ -39,7 +37,7 @@ export default function MidiProcessor() {
     useDynamics: true,
   });
 
-  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' | 'selected' }>({ isPlaying: false, trackIndex: null });
+  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' }>({ isPlaying: false, trackIndex: null });
   const synths = useRef<Tone.PolySynth[]>([]);
   const scheduledEvents = useRef<number[]>([]);
   const currentlyPlayingRef = useRef(playingState);
@@ -78,7 +76,7 @@ export default function MidiProcessor() {
     setPlayingState({ isPlaying: false, trackIndex: null });
   };
   
-  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all' | 'selected') => {
+  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all') => {
     if (playingState.isPlaying && playingState.trackIndex === playIdentifier) {
       stopPlayback();
       return;
@@ -138,8 +136,7 @@ export default function MidiProcessor() {
       stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
       setupSynths(formState.data.tracks);
-      setSelectedTrackIndices([formState.data.melodyTrackIndex]); // Default to selecting the auto-detected melody track
-      setTrackPins(formState.data.tracks.map((_, i) => defaultPins[i % defaultPins.length]));
+      setSelectedTrackIndex(formState.data.melodyTrackIndex);
     }
     if (formState.error) {
       toast({
@@ -151,15 +148,14 @@ export default function MidiProcessor() {
   }, [formState, toast]);
 
   useEffect(() => {
-    if (midiData && selectedTrackIndices.length > 0) {
-      const selectedTracks = selectedTrackIndices.map(i => midiData.tracks[i]);
-      const selectedPins = selectedTrackIndices.map(i => trackPins[i]);
-      const code = generateEsp32Code(selectedTracks, selectedPins, codeOptions);
+    if (midiData && selectedTrackIndex !== null) {
+      const selectedTrack = midiData.tracks[selectedTrackIndex];
+      const code = generateEsp32Code(selectedTrack, gpioPin, codeOptions);
       setGeneratedCode(code);
     } else {
-      setGeneratedCode("// Select one or more tracks and assign GPIO pins to generate code.");
+      setGeneratedCode("// Select a track and assign a GPIO pin to generate code.");
     }
-  }, [midiData, selectedTrackIndices, codeOptions, trackPins]);
+  }, [midiData, selectedTrackIndex, codeOptions, gpioPin]);
 
   const handleDownload = () => {
     const blob = new Blob([generatedCode], { type: "text/plain" });
@@ -196,28 +192,11 @@ export default function MidiProcessor() {
     }
     stopPlayback();
     setMidiData(null);
-    setSelectedTrackIndices([]);
-    setTrackPins([]);
+    setSelectedTrackIndex(null);
     startTransition(() => {
       formAction(formData);
     });
   };
-  
-  const handleTrackSelection = (index: number, checked: boolean) => {
-    setSelectedTrackIndices(prev => {
-      if (checked) {
-        return [...prev, index].sort((a,b) => a - b);
-      } else {
-        return prev.filter(i => i !== index);
-      }
-    });
-  };
-
-  const handlePinChange = (index: number, pin: string) => {
-    const newPins = [...trackPins];
-    newPins[index] = parseInt(pin, 10) || 0;
-    setTrackPins(newPins);
-  }
 
   return (
     <div className="space-y-8">
@@ -255,14 +234,10 @@ export default function MidiProcessor() {
         <div className="grid lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500 max-w-5xl mx-auto">
           <Card className="lg:col-span-3">
             <CardHeader>
-              <CardTitle>2. Select Tracks & Assign Pins</CardTitle>
+              <CardTitle>2. Select a Track</CardTitle>
               <div className="flex flex-wrap gap-2 justify-between items-center">
-                <CardDescription>Choose tracks and set their GPIO pins.</CardDescription>
+                 <CardDescription>Choose a track to generate code for.</CardDescription>
                 <div className="flex gap-2">
-                   <Button onClick={() => playTracks(selectedTrackIndices, 'selected')} variant="outline" size="sm" disabled={selectedTrackIndices.length === 0}>
-                       {playingState.isPlaying && playingState.trackIndex === 'selected' ? <Square className="mr-2" /> : <Play className="mr-2" />}
-                       {playingState.isPlaying && playingState.trackIndex === 'selected' ? 'Stop' : 'Play Selected'}
-                   </Button>
                    <Button onClick={() => playTracks(midiData.tracks.map((_, i) => i), 'all')} variant="outline" size="sm" >
                        {playingState.isPlaying && playingState.trackIndex === 'all' ? <Square className="mr-2" /> : <Music className="mr-2" />}
                        {playingState.isPlaying && playingState.trackIndex === 'all' ? 'Stop' : 'Play All'}
@@ -271,91 +246,88 @@ export default function MidiProcessor() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[40px]"></TableHead>
-                      <TableHead>Track</TableHead>
-                      <TableHead>Instrument</TableHead>
-                      <TableHead className="w-[100px] text-center">GPIO Pin</TableHead>
-                      <TableHead className="text-right">Notes</TableHead>
-                      <TableHead className="w-[50px] text-right">Play</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {midiData.tracks.map((track, index) => (
-                      <TableRow key={index} data-state={selectedTrackIndices.includes(index) ? 'selected' : ''}>
-                        <TableCell>
-                          <Checkbox
-                            id={`track-${index}`}
-                            checked={selectedTrackIndices.includes(index)}
-                            onCheckedChange={(checked) => handleTrackSelection(index, !!checked)}
-                            aria-label={`Select track ${index + 1}`}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Label htmlFor={`track-${index}`} className="font-medium cursor-pointer">{track.name || `Track ${index + 1}`}</Label>
-                          {index === midiData.melodyTrackIndex && (
-                            <span className="ml-2 text-xs text-primary font-semibold">(Melody)</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-8 w-20 text-center"
-                            value={trackPins[index] || ''}
-                            onChange={(e) => handlePinChange(index, e.target.value)}
-                            aria-label={`GPIO Pin for track ${index + 1}`}
-                            />
-                        </TableCell>
-                        <TableCell className="text-right">{track.notes.length}</TableCell>
-                        <TableCell className="text-right">
-                           <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => playTracks([index], index)}
-                              disabled={track.notes.length === 0}
-                            >
-                              {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                              <span className="sr-only">Play track {index+1}</span>
-                            </Button>
-                        </TableCell>
+              <RadioGroup value={selectedTrackIndex?.toString()} onValueChange={(val) => setSelectedTrackIndex(Number(val))}>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[40px]"></TableHead>
+                        <TableHead>Track</TableHead>
+                        <TableHead>Instrument</TableHead>
+                        <TableHead className="text-right">Notes</TableHead>
+                        <TableHead className="w-[50px] text-right">Play</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                    </TableHeader>
+                    <TableBody>
+                      {midiData.tracks.map((track, index) => (
+                        <TableRow key={index} data-state={selectedTrackIndex === index ? 'selected' : ''}>
+                          <TableCell>
+                            <RadioGroupItem value={index.toString()} id={`track-${index}`} aria-label={`Select track ${index + 1}`} />
+                          </TableCell>
+                          <TableCell>
+                            <Label htmlFor={`track-${index}`} className="font-medium cursor-pointer">{track.name || `Track ${index + 1}`}</Label>
+                            {index === midiData.melodyTrackIndex && (
+                              <span className="ml-2 text-xs text-primary font-semibold">(Melody)</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
+                          <TableCell className="text-right">{track.notes.length}</TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => playTracks([index], index)}
+                                disabled={track.notes.length === 0}
+                              >
+                                {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                                <span className="sr-only">Play track {index+1}</span>
+                              </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </RadioGroup>
             </CardContent>
           </Card>
 
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>3. Get Your Code</CardTitle>
-              <CardDescription>Download the generated Arduino code.</CardDescription>
+              <CardDescription>Configure and download the generated Arduino code.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-6">
-                 <div>
-                  <h4 className="font-medium mb-3 flex items-center">
-                    <Settings className="mr-2 h-4 w-4" />
-                    Code Generation Options
+                <div>
+                   <h4 className="font-medium mb-3 flex items-center">
+                    <SlidersHorizontal className="mr-2 h-4 w-4" />
+                    Buzzer & Code Options
                   </h4>
-                  <div className="space-y-3 pl-2">
-                    <div className="flex items-center space-x-2">
-                      <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
-                      <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Switch id="vibrato" checked={codeOptions.useVibrato} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useVibrato: checked}))} />
-                      <Label htmlFor="vibrato">Vibrato Effect</Label>
-                    </div>
-                     <div className="flex items-center space-x-2">
-                      <Switch id="fade" checked={codeOptions.useFade} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useFade: checked}))} />
-                      <Label htmlFor="fade">Fade In/Out</Label>
-                    </div>
-                  </div>
+                   <div className="space-y-4 pl-2">
+                      <div className="grid w-full max-w-sm items-center gap-1.5">
+                        <Label htmlFor="gpioPin">Buzzer GPIO Pin</Label>
+                        <Input
+                          id="gpioPin"
+                          type="number"
+                          value={gpioPin}
+                          onChange={(e) => setGpioPin(parseInt(e.target.value, 10) || 0)}
+                          className="w-24"
+                        />
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
+                        <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Switch id="vibrato" checked={codeOptions.useVibrato} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useVibrato: checked}))} />
+                        <Label htmlFor="vibrato">Vibrato Effect</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Switch id="fade" checked={codeOptions.useFade} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useFade: checked}))} />
+                        <Label htmlFor="fade">Fade In/Out</Label>
+                      </div>
+                   </div>
                 </div>
 
                 <div className="relative">
