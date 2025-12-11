@@ -1,4 +1,4 @@
-import type { Track } from "@/lib/types";
+import type { Track, CodeGenerationOptions } from "@/lib/types";
 
 // Heuristic to find the melody track
 export function detectMelodyTrack(tracks: Track[]): number {
@@ -61,98 +61,177 @@ function midiNoteToFrequency(midiNote: number): number {
   return 440 * Math.pow(2, (midiNote - 69) / 12);
 }
 
-// Generate ESP32 code from a track
-export function generateEsp32Code(track: Track, gpioPin: number = 4): string {
-  if (!track || track.notes.length === 0) {
-    return "// No notes found in this track to generate code.";
+// Generate ESP32 code from one or more tracks
+export function generateEsp32Code(
+  tracks: Track[],
+  options: CodeGenerationOptions
+): string {
+  if (!tracks || tracks.length === 0) {
+    return "// No tracks selected to generate code.";
   }
 
-  const trackName = track.name || `Track ${track.channel}`;
+  const defaultPins = [25, 26, 33, 32, 27, 14, 12, 13];
+  const trackPins = tracks.map((_, i) => defaultPins[i % defaultPins.length]);
 
-  const timedEvents: { time: number, type: 'on' | 'off', freq: number, name: string }[] = [];
-  track.notes.forEach(note => {
-    const frequency = Math.round(midiNoteToFrequency(note.midi));
-    timedEvents.push({ time: note.time, type: 'on', freq: frequency, name: note.name });
-    timedEvents.push({ time: note.time + note.duration, type: 'off', freq: frequency, name: note.name });
-  });
-
-  timedEvents.sort((a, b) => a.time - b.time);
-
-  if (timedEvents.length === 0) {
-    return "// No valid notes to generate code from.";
-  }
-
-  let codeNotes = [];
-  let lastTime = 0;
-
-  for (let i = 0; i < timedEvents.length; i++) {
-    const event = timedEvents[i];
-    const duration = Math.round((event.time - lastTime) * 1000);
-
-    if (duration > 10) {
-        const activeNotes = timedEvents.filter(e => e.time <= lastTime && (e.time + track.notes.find(n => n.name === e.name && n.time === e.time)?.duration!) > lastTime && e.type === 'on');
-        const lastNote = activeNotes[activeNotes.length - 1];
-        const freq = lastNote ? lastNote.freq : 0;
-        const name = lastNote ? ` // ${lastNote.name}` : " // pause";
-        codeNotes.push(`  {${freq}, ${duration}},${name}`);
-    }
-    lastTime = event.time;
-  }
-
-  const notesString = codeNotes.join('\n');
-
-  return `/*
+  let code = `/*
  * MidiMelody - ESP32 Buzzer Code
- * Track: ${trackName}
+ * Tracks: ${tracks.map(t => t.name || `Track ${t.channel}`).join(', ')}
  *
  * Upload this code to your ESP32 board.
- * Connect a passive buzzer to GPIO ${gpioPin} and GND.
+ * Connect passive buzzers to the specified GPIO pins and GND.
  */
 
 #include "Arduino.h"
 
-// Pin connected to the buzzer
-const int BUZZER_PIN = ${gpioPin};
+`;
 
-// Melody definition: {frequency, duration_in_ms}
-// A frequency of 0 means a pause.
-const int melody[][2] = {
-${notesString}
+  if (options.useVibrato) {
+    code += `
+// Vibrato settings
+const float VIBRATO_DEPTH = 0.02; // 2% frequency variation
+const float VIBRATO_SPEED = 10.0; // 10 Hz
+`;
+  }
+
+  tracks.forEach((track, i) => {
+    code += `
+// --- Track ${i + 1}: ${track.name || `Track ${track.channel}`} on Pin ${trackPins[i]} ---
+const int BUZZER_PIN_${i} = ${trackPins[i]};
+const int LEDC_CHANNEL_${i} = ${i};
+
+struct NoteDef_${i} {
+  int freq;
+  int duration;
+  ${options.useDynamics ? 'int velocity;' : ''}
 };
 
-const int numNotes = sizeof(melody) / sizeof(melody[0]);
+`;
+    if (!track || track.notes.length === 0) {
+      code += `const NoteDef_${i} melody_${i}[] = {};\n`;
+      code += `const int numNotes_${i} = 0;\n`;
+      return;
+    }
 
+    const timedEvents: { time: number, type: 'on' | 'off', freq: number, name: string, velocity: number }[] = [];
+    track.notes.forEach(note => {
+      const frequency = Math.round(midiNoteToFrequency(note.midi));
+      timedEvents.push({ time: note.time, type: 'on', freq: frequency, name: note.name, velocity: Math.round(note.velocity * 127) });
+      timedEvents.push({ time: note.time + note.duration, type: 'off', freq: frequency, name: note.name, velocity: 0 });
+    });
+
+    timedEvents.sort((a, b) => a.time - b.time);
+
+    let codeNotes: string[] = [];
+    let lastTime = 0;
+
+    for (let j = 0; j < timedEvents.length; j++) {
+      const event = timedEvents[j];
+      const duration = Math.round((event.time - lastTime) * 1000);
+
+      if (duration > 10) {
+        const activeNotes = timedEvents.filter(e => e.time <= lastTime && (e.time + track.notes.find(n => n.name === e.name && n.time === e.time)?.duration!) > lastTime && e.type === 'on');
+        const lastNote = activeNotes[activeNotes.length - 1];
+        const freq = lastNote ? lastNote.freq : 0;
+        const name = lastNote ? ` // ${lastNote.name}` : " // pause";
+        const velocity = lastNote ? lastNote.velocity : 0;
+        
+        if (options.useDynamics) {
+            codeNotes.push(`  {${freq}, ${duration}, ${velocity}},${name}`);
+        } else {
+            codeNotes.push(`  {${freq}, ${duration}},${name}`);
+        }
+      }
+      lastTime = event.time;
+    }
+    
+    code += `const NoteDef_${i} melody_${i}[] = {\n${codeNotes.join('\n')}\n};\n`;
+    code += `const int numNotes_${i} = sizeof(melody_${i}) / sizeof(melody_${i}[0]);\n`;
+  });
+
+  code += `
 void setup() {
-  // Use first channel of 16 channels (started from zero)
-  ledcSetup(0, 5000, 8); // channel 0, 5000 Hz, 8-bit resolution
-  // Attach the channel to the GPIO to be controlled
-  ledcAttachPin(BUZZER_PIN, 0);
-
   Serial.begin(115200);
+${tracks.map((_, i) => `  ledcSetup(LEDC_CHANNEL_${i}, 5000, 8); // Channel ${i}, 5kHz, 8-bit resolution
+  ledcAttachPin(BUZZER_PIN_${i}, LEDC_CHANNEL_${i});`).join('\n')}
   Serial.println("MidiMelody player started!");
 }
 
-void playNote(int frequency, int duration) {
-  if (frequency > 0) {
-    ledcWriteTone(0, frequency);
-  } else {
-    ledcWriteTone(0, 0); // Silence
-  }
-  delay(duration);
-  ledcWriteTone(0, 0); // Stop tone
-}
+unsigned long track_progress[${tracks.length}] = {0};
+int current_note_index[${tracks.length}] = {0};
+unsigned long loop_start_time = 0;
 
 void loop() {
   Serial.println("Playing melody...");
-  for (int i = 0; i < numNotes; i++) {
-    int frequency = melody[i][0];
-    int duration = melody[i][1];
-    playNote(frequency, duration);
+  loop_start_time = millis();
+  
+  ${tracks.map((_, i) => `
+  track_progress[${i}] = 0;
+  current_note_index[${i}] = 0;`).join('')}
+
+  bool all_tracks_done = false;
+
+  while(!all_tracks_done) {
+    unsigned long elapsed_time = millis() - loop_start_time;
+    all_tracks_done = true;
+
+    ${tracks.map((_, i) => `
+    // Track ${i+1} logic
+    if (current_note_index[${i}] < numNotes_${i}) {
+      all_tracks_done = false;
+      if (elapsed_time >= track_progress[${i}]) {
+        const auto& note = melody_${i}[current_note_index[${i}]];
+        playNote_${i}(note.freq, note.duration${options.useDynamics ? ', note.velocity' : ''});
+        track_progress[${i}] += note.duration;
+        current_note_index[${i}]++;
+      }
+    }`).join('\n')}
   }
   
   Serial.println("Melody finished. Restarting in 5 seconds.");
-  // Wait 5 seconds before replaying
   delay(5000);
 }
 `;
+
+tracks.forEach((_, i) => {
+  code += `
+void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity' : ''}) {
+  if (freq == 0) {
+    ledcWriteTone(LEDC_CHANNEL_${i}, 0);
+    delay(duration);
+    return;
+  }
+  
+  ${options.useDynamics ? 'int dutyCycle = map(velocity, 0, 127, 50, 255);' : 'int dutyCycle = 128;'}
+  ${options.useFade ? `
+  // Fade In
+  for (int dc = 0; dc <= dutyCycle; dc+=5) {
+    ledcWrite(LEDC_CHANNEL_${i}, dc);
+    delay(1);
+  }` : `ledcWrite(LEDC_CHANNEL_${i}, dutyCycle);`}
+
+  if (${options.useVibrato}) {
+    unsigned long noteStartTime = millis();
+    while(millis() - noteStartTime < duration) {
+      float vibrato = 1.0 + VIBRATO_DEPTH * sin(VIBRATO_SPEED * 2.0 * PI * (millis() - noteStartTime) / 1000.0);
+      ledcWriteTone(LEDC_CHANNEL_${i}, freq * vibrato);
+      delay(10); // Update vibrato at ~100Hz
+    }
+  } else {
+     ledcWriteTone(LEDC_CHANNEL_${i}, freq);
+     delay(duration);
+  }
+
+  ${options.useFade ? `
+  // Fade Out
+  for (int dc = dutyCycle; dc >= 0; dc-=5) {
+    ledcWrite(LEDC_CHANNEL_${i}, dc);
+    delay(1);
+  }` : ''}
+  
+  ledcWriteTone(LEDC_CHANNEL_${i}, 0); // Stop tone
+}
+`;
+});
+
+  return code;
 }

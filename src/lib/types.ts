@@ -22,3 +22,9 @@ export interface ParsedMidi {
 export interface MidiData extends ParsedMidi {
   melodyTrackIndex: number;
 }
+
+export interface CodeGenerationOptions {
+  useVibrato: boolean;
+  useFade: boolean;
+  useDynamics: boolean;
+}

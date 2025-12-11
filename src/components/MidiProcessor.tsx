@@ -1,19 +1,20 @@
 "use client";
 
 import { useState, useTransition, useEffect, useActionState, useRef } from "react";
-import { UploadCloud, Download, Loader2, Copy, Play, Square, Music } from "lucide-react";
+import { UploadCloud, Download, Loader2, Copy, Play, Square, Music, SlidersHorizontal } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
-import type { MidiData, Track } from "@/lib/types";
+import type { MidiData, Track, CodeGenerationOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 
 const initialState: { data: MidiData | null; error: string | null } = {
   data: null,
@@ -26,14 +27,19 @@ export default function MidiProcessor() {
   const { toast } = useToast();
 
   const [midiData, setMidiData] = useState<MidiData | null>(null);
-  const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
+  const [selectedTrackIndices, setSelectedTrackIndices] = useState<number[]>([]);
   const [generatedCode, setGeneratedCode] = useState<string>("");
-  const [gpioPin, setGpioPin] = useState<number>(4);
   
-  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
+  const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
+    useVibrato: false,
+    useFade: false,
+    useDynamics: true,
+  });
+
+  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' | 'selected' }>({ isPlaying: false, trackIndex: null });
   const synths = useRef<Tone.PolySynth[]>([]);
   const scheduledEvents = useRef<number[]>([]);
-  const currentlyPlayingRef = useRef<{ isPlaying: boolean; trackIndex: number | null }>({ isPlaying: false, trackIndex: null });
+  const currentlyPlayingRef = useRef(playingState);
 
   useEffect(() => {
     currentlyPlayingRef.current = playingState;
@@ -69,99 +75,59 @@ export default function MidiProcessor() {
     setPlayingState({ isPlaying: false, trackIndex: null });
   };
   
-  const playTrack = async (trackIndex: number) => {
-    if (playingState.isPlaying && playingState.trackIndex === trackIndex) {
+  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all' | 'selected') => {
+    if (playingState.isPlaying && playingState.trackIndex === playIdentifier) {
       stopPlayback();
       return;
     }
-
-    if (playingState.isPlaying) {
-      stopPlayback();
-    }
   
-    await Tone.start();
-
-    if (!midiData) return;
-    const track = midiData.tracks[trackIndex];
-    const synth = synths.current[trackIndex];
-    if (!track || !synth) return;
-    
-    setPlayingState({ isPlaying: true, trackIndex: trackIndex });
-  
-    const now = Tone.now();
-    const events: number[] = [];
-    track.notes.forEach((note) => {
-      const eventId = Tone.Transport.schedule((time) => {
-        // Ensure synth is still valid and not disposed
-        if (synth && !synth.disposed) {
-          synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
-        }
-      }, note.time);
-      events.push(eventId);
-    });
-  
-    const totalDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
-    const stopEvent = Tone.Transport.scheduleOnce(() => {
-      // Check ref to see if we should stop. This prevents race conditions.
-      if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === trackIndex) {
-        stopPlayback();
-      }
-    }, totalDuration + 0.5); // Add a small buffer
-    events.push(stopEvent);
-    
-    scheduledEvents.current = events;
-
-    Tone.Transport.start(now);
-  };
-
-  const playAllTracks = async () => {
-    if (playingState.isPlaying && playingState.trackIndex === -1) {
-      stopPlayback();
-      return;
-    }
-
     if (playingState.isPlaying) {
       stopPlayback();
     }
   
     await Tone.start();
     if (!midiData) return;
-
-    setPlayingState({ isPlaying: true, trackIndex: -1 });
-
+  
+    setPlayingState({ isPlaying: true, trackIndex: playIdentifier });
+  
     const now = Tone.now();
     let maxDuration = 0;
     const events: number[] = [];
-
-    midiData.tracks.forEach((track, index) => {
-      const synth = synths.current[index];
+  
+    trackIndices.forEach((trackIndex) => {
+      const track = midiData.tracks[trackIndex];
+      const synth = synths.current[trackIndex];
       if (synth && track.notes.length > 0) {
         track.notes.forEach((note) => {
-           const eventId = Tone.Transport.schedule((time) => {
+          const eventId = Tone.Transport.schedule((time) => {
             if (synth && !synth.disposed) {
               synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
             }
           }, note.time);
           events.push(eventId);
         });
-
+  
         const trackDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
         if (trackDuration > maxDuration) {
           maxDuration = trackDuration;
         }
       }
     });
-
-    const stopEvent = Tone.Transport.scheduleOnce(() => {
-      if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === -1) {
-        stopPlayback();
-      }
-    }, maxDuration + 0.5);
-    events.push(stopEvent);
-
-    scheduledEvents.current = events;
-
-    Tone.Transport.start(now);
+  
+    if (events.length > 0) {
+      const stopEvent = Tone.Transport.scheduleOnce(() => {
+        if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === playIdentifier) {
+          stopPlayback();
+        }
+      }, maxDuration + 0.5);
+      events.push(stopEvent);
+  
+      scheduledEvents.current = events;
+      Tone.Transport.start(now);
+    } else {
+      // No notes to play, revert state
+      setPlayingState({ isPlaying: false, trackIndex: null });
+    }
   };
 
 
@@ -170,7 +136,7 @@ export default function MidiProcessor() {
       stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
       setupSynths(formState.data.tracks);
-      setSelectedTrackIndex(formState.data.melodyTrackIndex);
+      setSelectedTrackIndices([formState.data.melodyTrackIndex]); // Default to selecting the auto-detected melody track
     }
     if (formState.error) {
       toast({
@@ -182,14 +148,14 @@ export default function MidiProcessor() {
   }, [formState, toast]);
 
   useEffect(() => {
-    if (midiData && selectedTrackIndex !== null) {
-      const selectedTrack = midiData.tracks[selectedTrackIndex];
-      if (selectedTrack) {
-        const code = generateEsp32Code(selectedTrack, gpioPin);
-        setGeneratedCode(code);
-      }
+    if (midiData && selectedTrackIndices.length > 0) {
+      const selectedTracks = selectedTrackIndices.map(i => midiData.tracks[i]);
+      const code = generateEsp32Code(selectedTracks, codeOptions);
+      setGeneratedCode(code);
+    } else {
+      setGeneratedCode("// Select one or more tracks to generate code.");
     }
-  }, [midiData, selectedTrackIndex, gpioPin]);
+  }, [midiData, selectedTrackIndices, codeOptions]);
 
   const handleDownload = () => {
     const blob = new Blob([generatedCode], { type: "text/plain" });
@@ -226,8 +192,19 @@ export default function MidiProcessor() {
     }
     stopPlayback();
     setMidiData(null);
+    setSelectedTrackIndices([]);
     startTransition(() => {
       formAction(formData);
+    });
+  };
+  
+  const handleTrackSelection = (index: number, checked: boolean) => {
+    setSelectedTrackIndices(prev => {
+      if (checked) {
+        return [...prev, index];
+      } else {
+        return prev.filter(i => i !== index);
+      }
     });
   };
 
@@ -245,7 +222,7 @@ export default function MidiProcessor() {
         </DialogContent>
       </Dialog>
     
-      <Card className="w-full max-w-2xl mx-auto">
+      <Card className="w-full max-w-4xl mx-auto">
         <CardHeader>
           <CardTitle>1. Upload MIDI File</CardTitle>
           <CardDescription>Select a .mid file from your computer.</CardDescription>
@@ -264,78 +241,102 @@ export default function MidiProcessor() {
       </Card>
 
       {midiData && (
-        <div className="grid lg:grid-cols-2 gap-8 animate-in fade-in-50 duration-500">
-          <Card>
+        <div className="grid lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500">
+          <Card className="lg:col-span-3">
             <CardHeader>
-              <CardTitle>2. Select a Track</CardTitle>
-              <div className="flex justify-between items-center">
-                <CardDescription>We've auto-selected the likely melody. You can choose another.</CardDescription>
-                <Button onClick={playAllTracks} variant="outline" size="sm" >
-                    {playingState.isPlaying && playingState.trackIndex === -1 ? <Square className="mr-2" /> : <Music className="mr-2" />}
-                    {playingState.isPlaying && playingState.trackIndex === -1 ? 'Stop' : 'Play All'}
-                </Button>
+              <CardTitle>2. Select Tracks</CardTitle>
+              <div className="flex flex-wrap gap-2 justify-between items-center">
+                <CardDescription>Choose one or more tracks to play or generate code.</CardDescription>
+                <div className="flex gap-2">
+                   <Button onClick={() => playTracks(selectedTrackIndices, 'selected')} variant="outline" size="sm" disabled={selectedTrackIndices.length === 0}>
+                       {playingState.isPlaying && playingState.trackIndex === 'selected' ? <Square className="mr-2" /> : <Play className="mr-2" />}
+                       {playingState.isPlaying && playingState.trackIndex === 'selected' ? 'Stop' : 'Play Selected'}
+                   </Button>
+                   <Button onClick={() => playTracks(midiData.tracks.map((_, i) => i), 'all')} variant="outline" size="sm" >
+                       {playingState.isPlaying && playingState.trackIndex === 'all' ? <Square className="mr-2" /> : <Music className="mr-2" />}
+                       {playingState.isPlaying && playingState.trackIndex === 'all' ? 'Stop' : 'Play All'}
+                   </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
-              <RadioGroup value={String(selectedTrackIndex)} onValueChange={(val) => setSelectedTrackIndex(Number(val))}>
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[50px]"></TableHead>
+                      <TableHead className="w-[40px]"></TableHead>
                       <TableHead>Track</TableHead>
                       <TableHead>Instrument</TableHead>
                       <TableHead className="text-right">Notes</TableHead>
-                      <TableHead className="w-[50px]"></TableHead>
+                      <TableHead className="w-[50px] text-right">Play</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {midiData.tracks.map((track, index) => (
-                      <TableRow key={index} className={index === midiData.melodyTrackIndex ? "bg-primary/10" : ""}>
+                      <TableRow key={index} data-state={selectedTrackIndices.includes(index) ? 'selected' : ''}>
                         <TableCell>
-                          <RadioGroupItem value={String(index)} id={`track-${index}`} />
+                          <Checkbox
+                            id={`track-${index}`}
+                            checked={selectedTrackIndices.includes(index)}
+                            onCheckedChange={(checked) => handleTrackSelection(index, !!checked)}
+                            aria-label={`Select track ${index + 1}`}
+                          />
                         </TableCell>
                         <TableCell>
                           <Label htmlFor={`track-${index}`} className="font-medium cursor-pointer">{track.name || `Track ${index + 1}`}</Label>
+                          {index === midiData.melodyTrackIndex && (
+                            <span className="ml-2 text-xs text-primary font-semibold">(Melody)</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
                         <TableCell className="text-right">{track.notes.length}</TableCell>
-                        <TableCell>
+                        <TableCell className="text-right">
                            <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => playTrack(index)}
+                              onClick={() => playTracks([index], index)}
                               disabled={track.notes.length === 0}
                             >
                               {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                              <span className="sr-only">Play track</span>
+                              <span className="sr-only">Play track {index+1}</span>
                             </Button>
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
-              </RadioGroup>
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>3. Get Your Code</CardTitle>
-              <CardDescription>Download the generated Arduino code for your ESP32.</CardDescription>
+              <CardDescription>Download the generated Arduino code.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="gpioPin">Buzzer GPIO Pin</Label>
-                  <Input 
-                    id="gpioPin" 
-                    type="number" 
-                    value={gpioPin} 
-                    onChange={(e) => setGpioPin(Number(e.target.value))}
-                    min="0"
-                    className="w-24 mt-1"
-                  />
+              <div className="space-y-6">
+                 <div>
+                  <h4 className="font-medium mb-3 flex items-center">
+                    <SlidersHorizontal className="mr-2 h-4 w-4" />
+                    Code Generation Options
+                  </h4>
+                  <div className="space-y-3 pl-2">
+                    <div className="flex items-center space-x-2">
+                      <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
+                      <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Switch id="vibrato" checked={codeOptions.useVibrato} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useVibrato: checked}))} />
+                      <Label htmlFor="vibrato">Vibrato Effect</Label>
+                    </div>
+                     <div className="flex items-center space-x-2">
+                      <Switch id="fade" checked={codeOptions.useFade} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useFade: checked}))} />
+                      <Label htmlFor="fade">Fade In/Out</Label>
+                    </div>
+                  </div>
                 </div>
+
                 <div className="relative">
                   <pre className="bg-card-foreground/5 p-4 rounded-md overflow-x-auto h-80 text-sm font-code">
                     <code>{generatedCode}</code>
