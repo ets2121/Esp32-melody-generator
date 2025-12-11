@@ -26,6 +26,7 @@ export default function MidiProcessor() {
   const [midiData, setMidiData] = useState<MidiData | null>(null);
   const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
   const [generatedCode, setGeneratedCode] = useState<string>("");
+  const [gpioPin, setGpioPin] = useState<number>(4);
 
   useEffect(() => {
     if (formState.data) {
@@ -45,11 +46,11 @@ export default function MidiProcessor() {
     if (midiData && selectedTrackIndex !== null) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
       if (selectedTrack) {
-        const code = generateEsp32Code(selectedTrack);
+        const code = generateEsp32Code(selectedTrack, gpioPin);
         setGeneratedCode(code);
       }
     }
-  }, [midiData, selectedTrackIndex]);
+  }, [midiData, selectedTrackIndex, gpioPin]);
 
   const handleDownload = () => {
     const blob = new Blob([generatedCode], { type: "text/plain" });
@@ -142,15 +143,28 @@ export default function MidiProcessor() {
               <CardDescription>Download the generated Arduino code for your ESP32.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="relative">
-                <pre className="bg-card-foreground/5 p-4 rounded-md overflow-x-auto h-96 text-sm font-code">
-                  <code>{generatedCode}</code>
-                </pre>
-                <div className="absolute top-2 right-2 flex gap-2">
-                  <Button variant="ghost" size="icon" onClick={handleCopyToClipboard}>
-                    <Copy className="h-4 w-4" />
-                    <span className="sr-only">Copy code</span>
-                  </Button>
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="gpioPin">Buzzer GPIO Pin</Label>
+                  <Input 
+                    id="gpioPin" 
+                    type="number" 
+                    value={gpioPin} 
+                    onChange={(e) => setGpioPin(Number(e.target.value))}
+                    min="0"
+                    className="w-24 mt-1"
+                  />
+                </div>
+                <div className="relative">
+                  <pre className="bg-card-foreground/5 p-4 rounded-md overflow-x-auto h-80 text-sm font-code">
+                    <code>{generatedCode}</code>
+                  </pre>
+                  <div className="absolute top-2 right-2 flex gap-2">
+                    <Button variant="ghost" size="icon" onClick={handleCopyToClipboard}>
+                      <Copy className="h-4 w-4" />
+                      <span className="sr-only">Copy code</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
               <Button onClick={handleDownload} className="w-full mt-4" disabled={!generatedCode || generatedCode.startsWith("//")}>

@@ -62,7 +62,7 @@ function midiNoteToFrequency(midiNote: number): number {
 }
 
 // Generate ESP32 code from a track
-export function generateEsp32Code(track: Track): string {
+export function generateEsp32Code(track: Track, gpioPin: number = 4): string {
   if (!track || track.notes.length === 0) {
     return "// No notes found in this track to generate code.";
   }
@@ -106,13 +106,13 @@ export function generateEsp32Code(track: Track): string {
  * Track: ${trackName}
  *
  * Upload this code to your ESP32 board.
- * Connect a passive buzzer to GPIO 4 and GND.
+ * Connect a passive buzzer to GPIO ${gpioPin} and GND.
  */
 
 #include "Arduino.h"
 
 // Pin connected to the buzzer
-const int BUZZER_PIN = 4;
+const int BUZZER_PIN = ${gpioPin};
 
 // Melody definition: {frequency, duration_in_ms}
 // A frequency of 0 means a pause.
