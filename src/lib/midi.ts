@@ -198,7 +198,8 @@ void loop() {
 void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity' : ''}) {
   if (freq == 0) {
     ledcWriteTone(LEDC_CHANNEL_${i}, 0);
-    if (duration > 0) delay(duration);
+    // Don't delay for pauses if other tracks are playing
+    // if (duration > 0) delay(duration);
     return;
   }
   
@@ -243,8 +244,6 @@ void playNote_${i}(int freq, int duration${options.useDynamics ? ', int velocity
       playNoteFunction += `
   if (freq > 0) {
     ledcWriteTone(LEDC_CHANNEL_${i}, freq);
-    unsigned long holdDuration = ${mainLoopDuration};
-    if (holdDuration > 0) delay(holdDuration);
   }
 `;
     }
