@@ -7,6 +7,7 @@ import { generateEsp32Code } from "@/lib/midi";
 import type { MidiData, Track } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -213,15 +214,37 @@ export default function MidiProcessor() {
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const file = formData.get("midiFile") as File;
+    if (!file || file.size === 0) {
+       toast({
+        variant: "destructive",
+        title: "No file selected",
+        description: "Please select a MIDI file to process.",
+      });
+      return;
+    }
     stopPlayback();
     setMidiData(null);
     startTransition(() => {
-      formAction(new FormData(event.currentTarget));
+      formAction(formData);
     });
   };
 
   return (
     <div className="space-y-8">
+       <Dialog open={isPending}>
+        <DialogContent className="sm:max-w-[425px]" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle className="text-center">Processing MIDI</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col items-center justify-center p-8 space-y-4">
+            <Loader2 className="w-16 h-16 animate-spin text-primary" />
+            <p className="text-muted-foreground">Please wait while we analyze your melody...</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    
       <Card className="w-full max-w-2xl mx-auto">
         <CardHeader>
           <CardTitle>1. Upload MIDI File</CardTitle>
@@ -230,9 +253,9 @@ export default function MidiProcessor() {
         <CardContent>
           <form onSubmit={handleFormSubmit}>
             <div className="flex flex-col sm:flex-row items-center gap-4">
-              <Input id="midiFile" name="midiFile" type="file" accept=".mid, .midi, audio/midi" required className="flex-grow" />
+              <Input id="midiFile" name="midiFile" type="file" accept=".mid, .midi, audio/midi" className="flex-grow" />
               <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
-                {isPending ? <Loader2 className="animate-spin mr-2" /> : <UploadCloud className="mr-2" />}
+                <UploadCloud className="mr-2" />
                 Process MIDI
               </Button>
             </div>
