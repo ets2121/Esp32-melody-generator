@@ -182,20 +182,27 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
 `;
   } else if (options.useFade) {
     playNoteFunction += `
-    int fadeTime = duration / 10;
-    if (fadeTime == 0) fadeTime = 1;
+    int fadeTime = duration > 200 ? duration / 10 : 20;
+    if (fadeTime <= 0) fadeTime = 1;
+
+    ledcWriteTone(LEDC_CHANNEL, freq);
+
     // Fade In
     for (int dc = 0; dc < dutyCycle; dc += 5) {
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle/5));
+      delay(fadeTime / (dutyCycle / 5));
     }
     ledcWrite(LEDC_CHANNEL, dutyCycle);
-    delay(duration - (2 * fadeTime));
 
+    int remainingDuration = duration - (2 * fadeTime);
+    if (remainingDuration > 0) {
+      delay(remainingDuration);
+    }
+    
     // Fade Out
     for (int dc = dutyCycle; dc > 0; dc -= 5) {
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle/5));
+      delay(fadeTime / (dutyCycle / 5));
     }
 `;
   } else {
