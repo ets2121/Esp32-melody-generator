@@ -32,6 +32,8 @@ export interface CodeGenerationOptions {
   minDutyCycle: number;
   maxDutyCycle: number;
   tempoMultiplier: number;
+  wifiSsid?: string;
+  wifiPassword?: string;
 }
 
 export interface AdvancedCodeParts {

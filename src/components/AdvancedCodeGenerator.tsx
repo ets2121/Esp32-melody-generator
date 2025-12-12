@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Download, Copy, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Download, Copy, SlidersHorizontal, Sparkles, Wifi } from "lucide-react";
 import type { MidiData, CodeGenerationOptions, AdvancedCodeParts } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateAdvancedEsp32CodeWithHeader } from "@/lib/midi";
+import WebConfigGenerator from "./WebConfigGenerator";
 
 
 interface AdvancedCodeGeneratorProps {
@@ -121,7 +122,10 @@ export default function AdvancedCodeGenerator({
           <Tabs defaultValue="code-generator" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="code-generator">Advanced Code Generator</TabsTrigger>
-                <TabsTrigger value="coming-soon" disabled>Coming Soon...</TabsTrigger>
+                <TabsTrigger value="web-configurator">
+                    <Wifi className="mr-2 h-4 w-4" />
+                    Web Configurator
+                </TabsTrigger>
             </TabsList>
             <TabsContent value="code-generator" className="mt-4">
                 <div className="space-y-6">
@@ -292,10 +296,15 @@ export default function AdvancedCodeGenerator({
                 Download File
                 </Button>
             </TabsContent>
-            <TabsContent value="coming-soon">
-                <div className="flex items-center justify-center h-64 border-2 border-dashed rounded-lg mt-4">
-                    <p className="text-muted-foreground">Second subsection waiting for instructions...</p>
-                </div>
+            <TabsContent value="web-configurator" className="mt-4">
+                <WebConfigGenerator
+                    midiData={midiData}
+                    selectedTrackIndex={selectedTrackIndex}
+                    options={options}
+                    onOptionChange={onOptionChange}
+                    gpioPin={gpioPin}
+                    onGpioPinChange={onGpioPinChange}
+                />
             </TabsContent>
           </Tabs>
       </CardContent>
