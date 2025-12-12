@@ -1,4 +1,4 @@
-import type { Track, CodeGenerationOptions } from "@/lib/types";
+import type { Track, CodeGenerationOptions, AdvancedCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
 export function detectMelodyTrack(tracks: Track[]): number {
@@ -274,8 +274,24 @@ export function generateAdvancedEsp32Code(
   pin: number,
   options: CodeGenerationOptions
 ): string {
+    return generateAdvancedEsp32CodeWithHeader(track, pin, options).fullIno;
+}
+
+
+// Generate advanced ESP32 code with header file separation
+export function generateAdvancedEsp32CodeWithHeader(
+  track: Track,
+  pin: number,
+  options: CodeGenerationOptions
+): AdvancedCodeParts {
   if (!track) {
-    return "// No track selected to generate code.";
+    const placeholder = "// No track selected to generate code.";
+    return {
+        fullIno: placeholder,
+        mainIno: placeholder,
+        headerFile: placeholder,
+        melodyArray: placeholder,
+    };
   }
 
   const fadeEffectMap = {
@@ -285,20 +301,7 @@ export function generateAdvancedEsp32Code(
     'both': 3
   };
 
-  let code = `/*
- * MidiMelody - Advanced ESP32 Buzzer Code
- * Track: ${track.name || `Track ${track.channel}`}
- *
- * This code includes all options as variables. You can manually
- * change the values in the "CONFIGURATION" section below to
- * tweak the sound without regenerating the code.
- *
- * Connect a passive buzzer to GPIO pin ${pin} and GND.
- */
-
-#include "Arduino.h"
-
-// =================== CONFIGURATION ===================
+  const configBlock = `// =================== CONFIGURATION ===================
 // --- General Settings ---
 const int BUZZER_PIN = ${pin};
 const float TEMPO_MULTIPLIER = ${options.tempoMultiplier.toFixed(2)}f; // 0.5 = half speed, 1.0 = normal, 2.0 = double speed
@@ -316,67 +319,9 @@ const int FADE_EFFECT = ${fadeEffectMap[options.fadeEffect]};
 const int FADE_DURATION_MS = ${options.fadeDuration}; // Duration of the fade in milliseconds
 const int FADE_STEPS = ${options.fadeSteps};           // Number of steps for the fade gradient
 const int MIN_DUTY_TO_STOP = ${options.minDutyCycle};  // At what duty cycle the fade-out should stop the tone
-// =====================================================
+// =====================================================`;
 
-
-const int LEDC_CHANNEL = 0;
-
-struct NoteDef {
-  int freq;
-  int duration;
-  int velocity;
-};
-
-void playNote(NoteDef note);
-
-`;
-
-  if (!track.notes || track.notes.length === 0) {
-      code += `const NoteDef melody[] = {};\n`;
-      code += `const int numNotes = 0;\n`;
-  } else {
-    const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
-    
-    let codeNotes: string[] = [];
-    let lastTime = 0;
-
-    for (const note of sortedNotes) {
-        const pauseDuration = Math.round((note.time - lastTime) * 1000);
-        if (pauseDuration > 10) {
-            codeNotes.push(`  {0, ${pauseDuration}, 0}, // pause`);
-        }
-
-        const noteDuration = Math.round(note.duration * 1000);
-        const frequency = Math.round(midiNoteToFrequency(note.midi));
-        const velocity = Math.round(note.velocity * 127);
-        
-        let noteString = `  {${frequency}, ${noteDuration}, ${velocity}}, // ${note.name}`;
-        codeNotes.push(noteString);
-
-        lastTime = note.time + note.duration;
-    }
-    
-    code += `const NoteDef melody[] = {\n${codeNotes.join('\n')}\n};\n`;
-    code += `const int numNotes = sizeof(melody) / sizeof(melody[0]);\n`;
-  }
-
-  code += `
-void setup() {
-  Serial.begin(115200);
-  ledcSetup(LEDC_CHANNEL, 5000, 8);
-  ledcAttachPin(BUZZER_PIN, LEDC_CHANNEL);
-  Serial.println("MidiMelody Advanced Player Started!");
-}
-
-void loop() {
-  for (int i = 0; i < numNotes; i++) {
-    playNote(melody[i]);
-  }
-  Serial.println("Melody finished. Restarting in 5 seconds.");
-  delay(5000);
-}
-
-void playNote(NoteDef note) {
+  const playNoteFunction = `void playNote(NoteDef note) {
   int duration = note.duration / TEMPO_MULTIPLIER;
   if (duration <= 0) return;
 
@@ -447,7 +392,115 @@ void playNote(NoteDef note) {
   }
   // Stop the tone after the note is done.
   ledcWriteTone(LEDC_CHANNEL, 0);
+}`;
+
+  let melodyArrayString = "";
+  let numNotesString = "";
+
+  if (!track.notes || track.notes.length === 0) {
+      melodyArrayString = `const NoteDef melody[] = {};`;
+      numNotesString = `const int numNotes = 0;`;
+  } else {
+    const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+    
+    let codeNotes: string[] = [];
+    let lastTime = 0;
+
+    for (const note of sortedNotes) {
+        const pauseDuration = Math.round((note.time - lastTime) * 1000);
+        if (pauseDuration > 10) {
+            codeNotes.push(`  {0, ${pauseDuration}, 0}, // pause`);
+        }
+
+        const noteDuration = Math.round(note.duration * 1000);
+        const frequency = Math.round(midiNoteToFrequency(note.midi));
+        const velocity = Math.round(note.velocity * 127);
+        
+        let noteString = `  {${frequency}, ${noteDuration}, ${velocity}}, // ${note.name}`;
+        codeNotes.push(noteString);
+
+        lastTime = note.time + note.duration;
+    }
+    
+    melodyArrayString = `const NoteDef melody[] = {\n${codeNotes.join('\n')}\n};`;
+    numNotesString = `const int numNotes = sizeof(melody) / sizeof(melody[0]);`;
+  }
+
+  const commonStructure = `
+const int LEDC_CHANNEL = 0;
+
+struct NoteDef {
+  int freq;
+  int duration;
+  int velocity;
+};
+
+void playNote(NoteDef note);
+
+void setup() {
+  Serial.begin(115200);
+  ledcSetup(LEDC_CHANNEL, 5000, 8);
+  ledcAttachPin(BUZZER_PIN, LEDC_CHANNEL);
+  Serial.println("MidiMelody Advanced Player Started!");
+}
+
+void loop() {
+  for (int i = 0; i < numNotes; i++) {
+    playNote(melody[i]);
+  }
+  Serial.println("Melody finished. Restarting in 5 seconds.");
+  delay(5000);
 }
 `;
-  return code;
+
+  const fullIno = `/*
+ * MidiMelody - Advanced ESP32 Buzzer Code (Full Sketch)
+ * Track: ${track.name || `Track ${track.channel}`}
+ */
+
+#include "Arduino.h"
+
+${configBlock}
+${commonStructure}
+${melodyArrayString}
+${numNotesString}
+
+${playNoteFunction}
+`;
+
+  const mainIno = `/*
+ * MidiMelody - Advanced ESP32 Buzzer Code (Main Sketch)
+ * Track: ${track.name || `Track ${track.channel}`}
+ *
+ * This sketch requires the "melody.h" file to be in the same directory.
+ */
+
+#include "Arduino.h"
+#include "melody.h"
+
+${configBlock}
+${commonStructure}
+${playNoteFunction}
+`;
+  
+  const headerFile = `/*
+ * MidiMelody - Melody Header File
+ * Track: ${track.name || `Track ${track.channel}`}
+ */
+
+#ifndef MELODY_H
+#define MELODY_H
+
+${melodyArrayString}
+${numNotesString}
+
+#endif // MELODY_H
+`;
+
+  return {
+    fullIno,
+    mainIno,
+    headerFile,
+    melodyArray: `${melodyArrayString}\n${numNotesString}`
+  };
 }

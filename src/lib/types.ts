@@ -33,3 +33,10 @@ export interface CodeGenerationOptions {
   maxDutyCycle: number;
   tempoMultiplier: number;
 }
+
+export interface AdvancedCodeParts {
+  fullIno: string;
+  mainIno: string;
+  headerFile: string;
+  melodyArray: string;
+}

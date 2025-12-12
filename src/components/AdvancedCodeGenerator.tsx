@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { Download, Copy, SlidersHorizontal, Sparkles } from "lucide-react";
-import type { MidiData, CodeGenerationOptions } from "@/lib/types";
+import type { MidiData, CodeGenerationOptions, AdvancedCodeParts } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { generateAdvancedEsp32CodeWithHeader } from "@/lib/midi";
+
 
 interface AdvancedCodeGeneratorProps {
   midiData: MidiData;
@@ -26,8 +29,14 @@ interface AdvancedCodeGeneratorProps {
   onOptionChange: (options: CodeGenerationOptions) => void;
   gpioPin: number;
   onGpioPinChange: (pin: number) => void;
-  generatorFn: (track: MidiData['tracks'][0], pin: number, options: CodeGenerationOptions) => string;
 }
+
+const initialCodeParts: AdvancedCodeParts = {
+  fullIno: "// Select a track to generate advanced code.",
+  mainIno: "// Select a track to generate advanced code.",
+  headerFile: "// Select a track to generate advanced code.",
+  melodyArray: "// Select a track to generate advanced code.",
+};
 
 export default function AdvancedCodeGenerator({ 
   midiData, 
@@ -36,42 +45,67 @@ export default function AdvancedCodeGenerator({
   onOptionChange,
   gpioPin,
   onGpioPinChange,
-  generatorFn
 }: AdvancedCodeGeneratorProps) {
   const { toast } = useToast();
   
-  const [generatedCode, setGeneratedCode] = useState<string>("");
+  const [generatedCode, setGeneratedCode] = useState<AdvancedCodeParts>(initialCodeParts);
+  const [activeTab, setActiveTab] = useState<keyof AdvancedCodeParts>("fullIno");
 
   useEffect(() => {
     if (midiData && selectedTrackIndex !== null) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
-      const code = generatorFn(selectedTrack, gpioPin, options);
+      const code = generateAdvancedEsp32CodeWithHeader(selectedTrack, gpioPin, options);
       setGeneratedCode(code);
     } else {
-      setGeneratedCode("// Select a track to generate advanced code.");
+      setGeneratedCode(initialCodeParts);
     }
-  }, [midiData, selectedTrackIndex, options, gpioPin, generatorFn]);
+  }, [midiData, selectedTrackIndex, options, gpioPin]);
 
   const handleDownload = () => {
-    const blob = new Blob([generatedCode], { type: "text/plain" });
+    let blob: Blob;
+    let filename: string;
+
+    switch (activeTab) {
+      case 'mainIno':
+        blob = new Blob([generatedCode.mainIno], { type: "text/plain" });
+        filename = "MidiMelody_Advanced.ino";
+        break;
+      case 'headerFile':
+        blob = new Blob([generatedCode.headerFile], { type: "text/plain" });
+        filename = "melody.h";
+        break;
+      case 'melodyArray':
+          blob = new Blob([generatedCode.melodyArray], { type: "text/plain" });
+          filename = "melody_array.txt";
+          break;
+      case 'fullIno':
+      default:
+        blob = new Blob([generatedCode.fullIno], { type: "text/plain" });
+        filename = "MidiMelody_Advanced_Full.ino";
+        break;
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-a.download = "MidiMelody_Advanced.ino";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast({ title: "Success!", description: "Your advanced code has been downloaded." });
+    toast({ title: "Success!", description: `Your file (${filename}) has been downloaded.` });
   };
   
   const handleCopyToClipboard = () => {
-    navigator.clipboard.writeText(generatedCode).then(() => {
-      toast({ title: "Copied!", description: "Advanced code copied to clipboard." });
+    const codeToCopy = generatedCode[activeTab];
+    navigator.clipboard.writeText(codeToCopy).then(() => {
+      toast({ title: "Copied!", description: "Code copied to clipboard." });
     }, () => {
       toast({ variant: "destructive", title: "Failed", description: "Could not copy to clipboard." });
     });
   };
+
+  const isCodeAvailable = generatedCode.fullIno && !generatedCode.fullIno.startsWith("//");
 
   return (
     <Card className="flex-grow w-full max-w-4xl mx-auto">
@@ -79,7 +113,7 @@ a.download = "MidiMelody_Advanced.ino";
         <div className="flex justify-between items-start">
             <div>
                 <CardTitle className="flex items-center"><Sparkles className="mr-2 h-6 w-6 text-yellow-400"/> Advanced Code Generator</CardTitle>
-                <CardDescription>Generated code includes variables for easy tweaking.</CardDescription>
+                <CardDescription>Configure, customize, and download your ESP32 code.</CardDescription>
             </div>
         </div>
       </CardHeader>
@@ -210,21 +244,46 @@ a.download = "MidiMelody_Advanced.ino";
             </div>
           </div>
 
-          <div className="relative">
-            <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
-              <code>{generatedCode}</code>
-            </pre>
-            <div className="absolute top-2 right-2 flex gap-2">
-              <Button variant="ghost" size="icon" onClick={handleCopyToClipboard}>
-                <Copy className="h-4 w-4" />
-                <span className="sr-only">Copy code</span>
-              </Button>
+          <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as keyof AdvancedCodeParts)} className="w-full">
+            <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 h-auto">
+              <TabsTrigger value="fullIno">Full Sketch (.ino)</TabsTrigger>
+              <TabsTrigger value="mainIno">Main Sketch</TabsTrigger>
+              <TabsTrigger value="headerFile">Header (melody.h)</TabsTrigger>
+              <TabsTrigger value="melodyArray">Melody Array</TabsTrigger>
+            </TabsList>
+            <div className="relative mt-2">
+              <TabsContent value="fullIno">
+                  <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
+                      <code>{generatedCode.fullIno}</code>
+                  </pre>
+              </TabsContent>
+              <TabsContent value="mainIno">
+                  <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
+                      <code>{generatedCode.mainIno}</code>
+                  </pre>
+              </TabsContent>
+              <TabsContent value="headerFile">
+                  <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
+                      <code>{generatedCode.headerFile}</code>
+                  </pre>
+              </TabsContent>
+              <TabsContent value="melodyArray">
+                  <pre className="bg-muted p-4 rounded-md overflow-x-auto h-80 text-sm font-mono">
+                      <code>{generatedCode.melodyArray}</code>
+                  </pre>
+              </TabsContent>
+              <div className="absolute top-2 right-2 flex gap-2">
+                <Button variant="ghost" size="icon" onClick={handleCopyToClipboard} disabled={!isCodeAvailable}>
+                  <Copy className="h-4 w-4" />
+                  <span className="sr-only">Copy code</span>
+                </Button>
+              </div>
             </div>
-          </div>
+          </Tabs>
         </div>
-        <Button onClick={handleDownload} className="w-full mt-4" disabled={!generatedCode || generatedCode.startsWith("//")}>
+        <Button onClick={handleDownload} className="w-full mt-4" disabled={!isCodeAvailable}>
           <Download className="mr-2" />
-          Download .ino File
+          Download File
         </Button>
       </CardContent>
     </Card>

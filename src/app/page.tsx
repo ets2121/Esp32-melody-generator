@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useTransition, useEffect, useActionState, useRef } from 'react';
-import { Music4, Settings2 } from "lucide-react";
+import { Music4, Settings2, Sparkles, Music } from "lucide-react";
 import { cn } from '@/lib/utils';
 import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
@@ -15,7 +15,7 @@ import CodeGenerator from '@/components/CodeGenerator';
 import AdvancedCodeGenerator from '@/components/AdvancedCodeGenerator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2 } from 'lucide-react';
-import { generateEsp32Code, generateAdvancedEsp32Code } from "@/lib/midi";
+import { generateEsp32Code } from "@/lib/midi";
 
 
 const initialState: { data: MidiData | null; error: string | null } = {
@@ -240,7 +240,6 @@ export default function Home() {
                     onOptionChange={setCodeOptions}
                     gpioPin={gpioPin}
                     onGpioPinChange={setGpioPin}
-                    generatorFn={generateAdvancedEsp32Code}
                   />
 
                   {/* Placeholder for the second subsection */}
@@ -250,12 +249,12 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="flex flex-col items-center text-center mb-12">
-                    <Settings2 className="w-16 h-16 mb-4 text-primary" />
+                    <Sparkles className="w-16 h-16 mb-4 text-primary" />
                     <h1 className="text-4xl md:text-5xl font-bold tracking-tighter font-headline">
-                        New Section
+                        Advanced Features
                     </h1>
                     <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-                        Upload a MIDI file and select a track to see content here.
+                        Upload a MIDI file and select a track to see advanced code generation options.
                     </p>
                 </div>
               )}
@@ -273,7 +272,7 @@ export default function Home() {
               activeTab === 'midi-processor' ? "text-primary" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <Music4 className="w-6 h-6" />
+            <Music className="w-6 h-6" />
             <span className="text-xs font-medium">Midi Melody</span>
           </button>
           <button
@@ -283,8 +282,8 @@ export default function Home() {
               activeTab === 'new-section' ? "text-primary" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <Settings2 className="w-6 h-6" />
-            <span className="text-xs font-medium">New Section</span>
+            <Sparkles className="w-6 h-6" />
+            <span className="text-xs font-medium">Advanced</span>
           </button>
         </nav>
       </div>
