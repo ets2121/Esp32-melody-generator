@@ -224,7 +224,7 @@ export default function MidiProcessor() {
         </DialogContent>
       </Dialog>
     
-      <Card className="w-full max-w-7xl mx-auto">
+      <Card className="w-full mx-auto">
         <CardHeader>
           <CardTitle>1. Upload MIDI File</CardTitle>
           <CardDescription>Select a .mid file from your computer.</CardDescription>
@@ -243,8 +243,8 @@ export default function MidiProcessor() {
       </Card>
 
       {midiData && (
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500 max-w-7xl mx-auto">
-          <Card className="lg:col-span-3">
+        <div className="flex flex-col lg:flex-row gap-8 animate-in fade-in-50 duration-500 w-full mx-auto">
+          <Card className="flex-grow lg:flex-shrink-0 lg:basis-3/5">
             <CardHeader>
               <CardTitle>2. Select a Track</CardTitle>
               <div className="flex flex-wrap gap-2 justify-between items-center">
@@ -304,7 +304,7 @@ export default function MidiProcessor() {
             </CardContent>
           </Card>
 
-          <Card className="md:col-span-2 lg:col-span-2">
+          <Card className="flex-grow lg:flex-shrink-0 lg:basis-2/5">
             <CardHeader>
               <CardTitle>3. Get Your Code</CardTitle>
               <CardDescription>Configure and download the generated Arduino code.</CardDescription>
