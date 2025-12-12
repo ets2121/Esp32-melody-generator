@@ -188,15 +188,15 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
     playNoteFunction += `
     ledcWriteTone(LEDC_CHANNEL, freq);
     int fadeTime = ${fadeDuration};
-    if (fadeTime > duration / 2) {
-      fadeTime = duration / 2; // Prevent fade from being longer than half the note
+    if (fadeTime * (${(fadeIn && fadeOut) ? 2 : 1}) > duration) {
+      fadeTime = duration / ${(fadeIn && fadeOut) ? 2 : 1}; // Prevent fade from being longer than the note
     }
 `;
 
     if (fadeIn) {
         playNoteFunction += `
     // Fade In
-    for (int dc = 0; dc < dutyCycle; dc += 5) {
+    for (int dc = 0; dc <= dutyCycle; dc += 5) {
       ledcWrite(LEDC_CHANNEL, dc);
       delay(fadeTime / (dutyCycle / 5 + 1));
     }
@@ -219,13 +219,18 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
     if (fadeOut) {
       playNoteFunction += `
     // Fade Out
-    for (int dc = dutyCycle; dc > 0; dc -= 5) {
+    int steps = 40;
+    int delayPerStep = fadeTime / steps;
+    for (int i = steps; i >= 0; i--) {
+      int dc = map(i, 0, steps, 0, dutyCycle);
+      if (dc < 20) {  
+        ledcWriteTone(LEDC_CHANNEL, 0);
+        ledcWrite(LEDC_CHANNEL, 0);
+        break;
+      }
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle / 5 + 1));
+      delay(delayPerStep);
     }
-    // Ensure the tone is fully off.
-    ledcWrite(LEDC_CHANNEL, 0);
-    ledcWriteTone(LEDC_CHANNEL, 0);
 `;
     }
 
