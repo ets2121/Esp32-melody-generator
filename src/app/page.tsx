@@ -1,29 +1,211 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useTransition, useEffect, useActionState, useRef } from 'react';
 import { Music4, Settings2 } from "lucide-react";
-import MidiProcessor from "@/components/MidiProcessor";
 import { cn } from '@/lib/utils';
+import { useToast } from "@/hooks/use-toast";
+import * as Tone from "tone";
+import { parseMidiFile } from "@/app/actions";
+import type { MidiData, Track } from "@/lib/types";
+
+import MidiUploader from '@/components/MidiUploader';
+import TrackSelector from '@/components/TrackSelector';
+import CodeGenerator from '@/components/CodeGenerator';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Loader2 } from 'lucide-react';
+
+const initialState: { data: MidiData | null; error: string | null } = {
+  data: null,
+  error: null,
+};
+
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState('midi-processor');
 
+  const [formState, formAction] = useActionState(parseMidiFile, initialState);
+  const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
+
+  const [midiData, setMidiData] = useState<MidiData | null>(null);
+  const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
+
+  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' }>({ isPlaying: false, trackIndex: null });
+  const synths = useRef<Tone.PolySynth[]>([]);
+  const scheduledEvents = useRef<number[]>([]);
+  const currentlyPlayingRef = useRef(playingState);
+
+  useEffect(() => {
+    currentlyPlayingRef.current = playingState;
+  }, [playingState]);
+
+  useEffect(() => {
+    return () => {
+      // Cleanup on unmount
+      stopPlayback();
+    };
+  }, []);
+
+  const setupSynths = (tracks: Track[]) => {
+      // Dispose old synths
+      synths.current.forEach(synth => synth.dispose());
+      // Create new synths for the new tracks
+      synths.current = tracks.map(() => new Tone.PolySynth(Tone.Synth).toDestination());
+  };
+
+  const stopPlayback = () => {
+    Tone.Transport.stop();
+    Tone.Transport.cancel();
+    scheduledEvents.current.forEach(id => Tone.Transport.clear(id));
+    scheduledEvents.current = [];
+    if (synths.current) {
+        synths.current.forEach(synth => {
+            if(synth && !synth.disposed) {
+                synth.releaseAll();
+            }
+        });
+    }
+    setPlayingState({ isPlaying: false, trackIndex: null });
+  };
+  
+  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all') => {
+    if (playingState.isPlaying && playingState.trackIndex === playIdentifier) {
+      stopPlayback();
+      return;
+    }
+  
+    if (playingState.isPlaying) {
+      stopPlayback();
+    }
+  
+    await Tone.start();
+    if (!midiData) return;
+  
+    setPlayingState({ isPlaying: true, trackIndex: playIdentifier });
+  
+    const now = Tone.now();
+    let maxDuration = 0;
+    const events: number[] = [];
+  
+    trackIndices.forEach((trackIndex) => {
+      const track = midiData.tracks[trackIndex];
+      const synth = synths.current[trackIndex];
+      if (synth && track.notes.length > 0) {
+        track.notes.forEach((note) => {
+          const eventId = Tone.Transport.schedule((time) => {
+            if (synth && !synth.disposed) {
+              synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
+            }
+          }, note.time);
+          events.push(eventId);
+        });
+  
+        const trackDuration = track.notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
+        if (trackDuration > maxDuration) {
+          maxDuration = trackDuration;
+        }
+      }
+    });
+  
+    if (events.length > 0) {
+      const stopEvent = Tone.Transport.scheduleOnce(() => {
+        if (currentlyPlayingRef.current.isPlaying && currentlyPlayingRef.current.trackIndex === playIdentifier) {
+          stopPlayback();
+        }
+      }, maxDuration + 0.5);
+      events.push(stopEvent);
+  
+      scheduledEvents.current = events;
+      Tone.Transport.start(now);
+    } else {
+      // No notes to play, revert state
+      setPlayingState({ isPlaying: false, trackIndex: null });
+    }
+  };
+
+  useEffect(() => {
+    if (formState.data) {
+      stopPlayback(); // Stop any playback from previous file
+      setMidiData(formState.data);
+      setupSynths(formState.data.tracks);
+      setSelectedTrackIndex(formState.data.melodyTrackIndex);
+    }
+    if (formState.error) {
+      toast({
+        variant: "destructive",
+        title: "Oh no! Something went wrong.",
+        description: formState.error,
+      });
+    }
+  }, [formState, toast]);
+
+  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const file = formData.get("midiFile") as File;
+    if (!file || file.size === 0) {
+       toast({
+        variant: "destructive",
+        title: "No file selected",
+        description: "Please select a MIDI file to process.",
+      });
+      return;
+    }
+    stopPlayback();
+    setMidiData(null);
+    setSelectedTrackIndex(null);
+    startTransition(() => {
+      formAction(formData);
+    });
+  };
+
+
   return (
     <div className="relative min-h-screen">
       <main className="pb-24">
-        <div className={cn(activeTab !== 'midi-processor' && 'hidden')}>
-          <div className="container mx-auto px-4 py-8 md:py-12">
-            <div className="flex flex-col items-center text-center mb-12">
-              <Music4 className="w-16 h-16 mb-4 text-primary" />
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tighter font-headline">
-                MidiMelody
-              </h1>
-              <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-                Upload your MIDI file, and we'll automatically detect the melody and generate ESP32 buzzer code for you.
-              </p>
+        <Dialog open={isPending}>
+            <DialogContent className="sm:max-w-[425px]" onInteractOutside={(e) => e.preventDefault()}>
+            <DialogHeader>
+                <DialogTitle className="text-center">Processing MIDI</DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col items-center justify-center p-8 space-y-4">
+                <Loader2 className="w-16 h-16 animate-spin text-primary" />
+                <p className="text-muted-foreground">Please wait while we analyze your melody...</p>
             </div>
-            <MidiProcessor />
+            </DialogContent>
+        </Dialog>
+        
+        <div className="container mx-auto px-4 py-8 md:py-12 space-y-8">
+            <MidiUploader 
+                isPending={isPending}
+                handleFormSubmit={handleFormSubmit}
+            />
+
+            {midiData && (
+                <div className="animate-in fade-in-50 duration-500">
+                    <TrackSelector
+                        midiData={midiData}
+                        selectedTrackIndex={selectedTrackIndex}
+                        onTrackSelect={setSelectedTrackIndex}
+                        playingState={playingState}
+                        onPlay={playTracks}
+                    />
+                </div>
+            )}
+        </div>
+
+
+        <div className={cn(activeTab !== 'midi-processor' && 'hidden')}>
+          <div className="container mx-auto px-4">
+            {midiData && selectedTrackIndex !== null && (
+                 <div className="animate-in fade-in-50 duration-500 mt-8">
+                    <CodeGenerator 
+                        midiData={midiData}
+                        selectedTrackIndex={selectedTrackIndex}
+                    />
+                 </div>
+            )}
           </div>
         </div>
 
