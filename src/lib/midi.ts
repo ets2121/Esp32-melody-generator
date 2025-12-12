@@ -396,6 +396,13 @@ const int MIN_DUTY_TO_STOP = ${options.minDutyCycle};  // At what duty cycle the
 
   let melodyArrayString = "";
   let numNotesString = "";
+  
+  const noteDefStruct = `struct NoteDef {
+  int freq;
+  int duration;
+  int velocity;
+};`;
+
 
   if (!track.notes || track.notes.length === 0) {
       melodyArrayString = `const NoteDef melody[] = {};`;
@@ -490,6 +497,8 @@ ${playNoteFunction}
 
 #ifndef MELODY_H
 #define MELODY_H
+
+${noteDefStruct}
 
 ${melodyArrayString}
 ${numNotesString}
