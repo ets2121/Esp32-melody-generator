@@ -176,7 +176,7 @@ export default function MidiProcessor() {
     a.href = url;
     a.download = "MidiMelody.ino";
     document.body.appendChild(a);
-a.click();
+    a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     toast({ title: "Success!", description: "Your code has been downloaded." });
@@ -224,7 +224,7 @@ a.click();
         </DialogContent>
       </Dialog>
     
-      <Card className="w-full max-w-5xl mx-auto">
+      <Card className="w-full max-w-7xl mx-auto">
         <CardHeader>
           <CardTitle>1. Upload MIDI File</CardTitle>
           <CardDescription>Select a .mid file from your computer.</CardDescription>
@@ -243,7 +243,7 @@ a.click();
       </Card>
 
       {midiData && (
-        <div className="grid lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500 max-w-5xl mx-auto">
+        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 animate-in fade-in-50 duration-500 max-w-7xl mx-auto">
           <Card className="lg:col-span-3">
             <CardHeader>
               <CardTitle>2. Select a Track</CardTitle>
@@ -304,7 +304,7 @@ a.click();
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-2">
+          <Card className="md:col-span-2 lg:col-span-2">
             <CardHeader>
               <CardTitle>3. Get Your Code</CardTitle>
               <CardDescription>Configure and download the generated Arduino code.</CardDescription>
@@ -317,54 +317,56 @@ a.click();
                     Buzzer & Code Options
                   </h4>
                    <div className="space-y-4 pl-2">
-                      <div className="grid w-full max-w-sm items-center gap-1.5">
-                        <Label htmlFor="gpioPin">Buzzer GPIO Pin</Label>
-                        <Input
-                          id="gpioPin"
-                          type="number"
-                          value={gpioPin}
-                          onChange={(e) => setGpioPin(parseInt(e.target.value, 10) || 0)}
-                          className="w-24"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="gpioPin">Buzzer GPIO Pin</Label>
+                          <Input
+                            id="gpioPin"
+                            type="number"
+                            value={gpioPin}
+                            onChange={(e) => setGpioPin(parseInt(e.target.value, 10) || 0)}
+                            className="w-24"
+                          />
+                        </div>
+                         <div className="space-y-1.5">
+                          <Label>Tempo</Label>
+                           <Select 
+                            value={codeOptions.tempoMultiplier.toString()}
+                            onValueChange={(val) => setCodeOptions(o => ({...o, tempoMultiplier: parseFloat(val)}))}
+                          >
+                            <SelectTrigger className="w-[120px]">
+                              <SelectValue placeholder="Tempo" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0.5">0.5x</SelectItem>
+                              <SelectItem value="0.75">0.75x</SelectItem>
+                              <SelectItem value="1">Normal</SelectItem>
+                              <SelectItem value="1.25">1.25x</SelectItem>
+                              <SelectItem value="1.5">1.5x</SelectItem>
+                               <SelectItem value="2">2.0x</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                         <div className="space-y-1.5">
+                          <Label>Max Duty Cycle</Label>
+                           <Select 
+                            value={codeOptions.maxDutyCycle.toString()}
+                            onValueChange={(val) => setCodeOptions(o => ({...o, maxDutyCycle: parseInt(val, 10)}))}
+                          >
+                            <SelectTrigger className="w-[120px]">
+                              <SelectValue placeholder="Duty Cycle" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="32">32 (Quiet)</SelectItem>
+                              <SelectItem value="64">64</SelectItem>
+                              <SelectItem value="128">128 (Default)</SelectItem>
+                              <SelectItem value="192">192</SelectItem>
+                              <SelectItem value="255">255 (Loudest)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                       <div className="grid w-full max-w-sm items-center gap-1.5">
-                        <Label>Tempo</Label>
-                         <Select 
-                          value={codeOptions.tempoMultiplier.toString()}
-                          onValueChange={(val) => setCodeOptions(o => ({...o, tempoMultiplier: parseFloat(val)}))}
-                        >
-                          <SelectTrigger className="w-[120px]">
-                            <SelectValue placeholder="Tempo" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0.5">0.5x</SelectItem>
-                            <SelectItem value="0.75">0.75x</SelectItem>
-                            <SelectItem value="1">Normal</SelectItem>
-                            <SelectItem value="1.25">1.25x</SelectItem>
-                            <SelectItem value="1.5">1.5x</SelectItem>
-                             <SelectItem value="2">2.0x</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                       <div className="grid w-full max-w-sm items-center gap-1.5">
-                        <Label>Max Duty Cycle</Label>
-                         <Select 
-                          value={codeOptions.maxDutyCycle.toString()}
-                          onValueChange={(val) => setCodeOptions(o => ({...o, maxDutyCycle: parseInt(val, 10)}))}
-                        >
-                          <SelectTrigger className="w-[120px]">
-                            <SelectValue placeholder="Duty Cycle" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="32">32 (Quiet)</SelectItem>
-                            <SelectItem value="64">64</SelectItem>
-                            <SelectItem value="128">128 (Default)</SelectItem>
-                            <SelectItem value="192">192</SelectItem>
-                            <SelectItem value="255">255 (Loudest)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2 pt-2">
                         <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
                         <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
                       </div>
@@ -377,7 +379,7 @@ a.click();
                         <RadioGroup 
                           value={codeOptions.fadeEffect} 
                           onValueChange={(value: CodeGenerationOptions['fadeEffect']) => setCodeOptions(o => ({...o, fadeEffect: value}))}
-                          className="flex space-x-4"
+                          className="flex flex-wrap gap-x-4 gap-y-2"
                         >
                           <div className="flex items-center space-x-2">
                             <RadioGroupItem value="none" id="fade-none" />
@@ -398,8 +400,8 @@ a.click();
                         </RadioGroup>
                       </div>
                       {codeOptions.fadeEffect !== 'none' && (
-                        <div className="space-y-4 pl-2 pt-2 animate-in fade-in-50">
-                          <div className="grid w-full max-w-sm items-center gap-1.5">
+                        <div className="space-y-4 pl-2 pt-2 animate-in fade-in-50 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
                             <Label htmlFor="fadeDuration">Fade Duration (ms)</Label>
                             <Input
                               id="fadeDuration"
@@ -409,7 +411,7 @@ a.click();
                               className="w-24"
                             />
                           </div>
-                          <div className="grid w-full max-w-sm items-center gap-1.5">
+                          <div className="space-y-1.5">
                             <Label htmlFor="fadeSteps">Fade Steps</Label>
                             <Input
                               id="fadeSteps"
@@ -419,7 +421,7 @@ a.click();
                               className="w-24"
                             />
                           </div>
-                           <div className="grid w-full max-w-sm items-center gap-1.5">
+                           <div className="space-y-1.5">
                             <Label htmlFor="minDutyCycle">Min Duty to Stop</Label>
                             <Input
                               id="minDutyCycle"
