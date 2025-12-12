@@ -436,12 +436,6 @@ const int MIN_DUTY_TO_STOP = ${options.minDutyCycle};  // At what duty cycle the
   const commonStructure = `
 const int LEDC_CHANNEL = 0;
 
-struct NoteDef {
-  int freq;
-  int duration;
-  int velocity;
-};
-
 void playNote(NoteDef note);
 
 void setup() {
@@ -468,7 +462,28 @@ void loop() {
 #include "Arduino.h"
 
 ${configBlock}
-${commonStructure}
+
+const int LEDC_CHANNEL = 0;
+
+${noteDefStruct}
+
+void playNote(NoteDef note);
+
+void setup() {
+  Serial.begin(115200);
+  ledcSetup(LEDC_CHANNEL, 5000, 8);
+  ledcAttachPin(BUZZER_PIN, LEDC_CHANNEL);
+  Serial.println("MidiMelody Advanced Player Started!");
+}
+
+void loop() {
+  for (int i = 0; i < numNotes; i++) {
+    playNote(melody[i]);
+  }
+  Serial.println("Melody finished. Restarting in 5 seconds.");
+  delay(5000);
+}
+
 ${melodyArrayString}
 ${numNotesString}
 
@@ -497,6 +512,12 @@ ${playNoteFunction}
 
 #ifndef MELODY_H
 #define MELODY_H
+
+#if ARDUINO >= 100
+  #include "Arduino.h"
+#else
+  #include "WProgram.h"
+#endif
 
 ${noteDefStruct}
 
