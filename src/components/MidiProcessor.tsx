@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, useActionState, useRef } from "react";
-import { UploadCloud, Download, Loader2, Copy, Play, Square, Music, SlidersHorizontal, Settings } from "lucide-react";
+import { UploadCloud, Download, Loader2, Copy, Play, Square, Music, SlidersHorizontal } from "lucide-react";
 import { parseMidiFile } from "@/app/actions";
 import { generateEsp32Code } from "@/lib/midi";
 import type { MidiData, Track, CodeGenerationOptions } from "@/lib/types";
@@ -34,6 +34,7 @@ export default function MidiProcessor() {
   const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
     useVibrato: false,
     fadeEffect: 'none',
+    fadeDuration: 50,
     useDynamics: true,
   });
 
@@ -348,6 +349,18 @@ a.click();
                           </div>
                         </RadioGroup>
                       </div>
+                      {codeOptions.fadeEffect !== 'none' && (
+                        <div className="grid w-full max-w-sm items-center gap-1.5 animate-in fade-in-50">
+                          <Label htmlFor="fadeDuration">Fade Duration (ms)</Label>
+                          <Input
+                            id="fadeDuration"
+                            type="number"
+                            value={codeOptions.fadeDuration}
+                            onChange={(e) => setCodeOptions(o => ({...o, fadeDuration: parseInt(e.target.value, 10) || 0}))}
+                            className="w-24"
+                          />
+                        </div>
+                      )}
                    </div>
                 </div>
 

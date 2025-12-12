@@ -183,13 +183,16 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
   } else if (options.fadeEffect !== 'none') {
     const fadeIn = options.fadeEffect === 'in' || options.fadeEffect === 'both';
     const fadeOut = options.fadeEffect === 'out' || options.fadeEffect === 'both';
-    
+    const fadeDuration = options.fadeDuration > 0 ? options.fadeDuration : 1;
+
     playNoteFunction += `
     ledcWriteTone(LEDC_CHANNEL, freq);
-    int fadeTime = duration > 200 ? duration / 10 : 20;
-    if (fadeTime <= 0) fadeTime = 1;
-
+    int fadeTime = ${fadeDuration};
+    if (fadeTime > duration / 2) {
+      fadeTime = duration / 2; // Prevent fade from being longer than half the note
+    }
 `;
+
     if (fadeIn) {
         playNoteFunction += `
     // Fade In
