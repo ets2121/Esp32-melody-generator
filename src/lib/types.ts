@@ -28,4 +28,8 @@ export interface CodeGenerationOptions {
   fadeEffect: 'none' | 'in' | 'out' | 'both';
   fadeDuration: number;
   useDynamics: boolean;
+  fadeSteps: number;
+  minDutyCycle: number;
+  maxDutyCycle: number;
+  tempoMultiplier: number;
 }

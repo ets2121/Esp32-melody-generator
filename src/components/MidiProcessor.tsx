@@ -15,6 +15,13 @@ import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 const initialState: { data: MidiData | null; error: string | null } = {
   data: null,
@@ -36,6 +43,10 @@ export default function MidiProcessor() {
     fadeEffect: 'none',
     fadeDuration: 50,
     useDynamics: true,
+    fadeSteps: 40,
+    minDutyCycle: 20,
+    maxDutyCycle: 128,
+    tempoMultiplier: 1.0,
   });
 
   const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' }>({ isPlaying: false, trackIndex: null });
@@ -316,6 +327,43 @@ a.click();
                           className="w-24"
                         />
                       </div>
+                       <div className="grid w-full max-w-sm items-center gap-1.5">
+                        <Label>Tempo</Label>
+                         <Select 
+                          value={codeOptions.tempoMultiplier.toString()}
+                          onValueChange={(val) => setCodeOptions(o => ({...o, tempoMultiplier: parseFloat(val)}))}
+                        >
+                          <SelectTrigger className="w-[120px]">
+                            <SelectValue placeholder="Tempo" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0.5">0.5x</SelectItem>
+                            <SelectItem value="0.75">0.75x</SelectItem>
+                            <SelectItem value="1">Normal</SelectItem>
+                            <SelectItem value="1.25">1.25x</SelectItem>
+                            <SelectItem value="1.5">1.5x</SelectItem>
+                             <SelectItem value="2">2.0x</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                       <div className="grid w-full max-w-sm items-center gap-1.5">
+                        <Label>Max Duty Cycle</Label>
+                         <Select 
+                          value={codeOptions.maxDutyCycle.toString()}
+                          onValueChange={(val) => setCodeOptions(o => ({...o, maxDutyCycle: parseInt(val, 10)}))}
+                        >
+                          <SelectTrigger className="w-[120px]">
+                            <SelectValue placeholder="Duty Cycle" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="32">32 (Quiet)</SelectItem>
+                            <SelectItem value="64">64</SelectItem>
+                            <SelectItem value="128">128 (Default)</SelectItem>
+                            <SelectItem value="192">192</SelectItem>
+                            <SelectItem value="255">255 (Loudest)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                       <div className="flex items-center space-x-2">
                         <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
                         <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
@@ -350,15 +398,37 @@ a.click();
                         </RadioGroup>
                       </div>
                       {codeOptions.fadeEffect !== 'none' && (
-                        <div className="grid w-full max-w-sm items-center gap-1.5 animate-in fade-in-50">
-                          <Label htmlFor="fadeDuration">Fade Duration (ms)</Label>
-                          <Input
-                            id="fadeDuration"
-                            type="number"
-                            value={codeOptions.fadeDuration}
-                            onChange={(e) => setCodeOptions(o => ({...o, fadeDuration: parseInt(e.target.value, 10) || 0}))}
-                            className="w-24"
-                          />
+                        <div className="space-y-4 pl-2 pt-2 animate-in fade-in-50">
+                          <div className="grid w-full max-w-sm items-center gap-1.5">
+                            <Label htmlFor="fadeDuration">Fade Duration (ms)</Label>
+                            <Input
+                              id="fadeDuration"
+                              type="number"
+                              value={codeOptions.fadeDuration}
+                              onChange={(e) => setCodeOptions(o => ({...o, fadeDuration: parseInt(e.target.value, 10) || 0}))}
+                              className="w-24"
+                            />
+                          </div>
+                          <div className="grid w-full max-w-sm items-center gap-1.5">
+                            <Label htmlFor="fadeSteps">Fade Steps</Label>
+                            <Input
+                              id="fadeSteps"
+                              type="number"
+                              value={codeOptions.fadeSteps}
+                              onChange={(e) => setCodeOptions(o => ({...o, fadeSteps: parseInt(e.target.value, 10) || 0}))}
+                              className="w-24"
+                            />
+                          </div>
+                           <div className="grid w-full max-w-sm items-center gap-1.5">
+                            <Label htmlFor="minDutyCycle">Min Duty to Stop</Label>
+                            <Input
+                              id="minDutyCycle"
+                              type="number"
+                              value={codeOptions.minDutyCycle}
+                              onChange={(e) => setCodeOptions(o => ({...o, minDutyCycle: parseInt(e.target.value, 10) || 0}))}
+                              className="w-24"
+                            />
+                          </div>
                         </div>
                       )}
                    </div>

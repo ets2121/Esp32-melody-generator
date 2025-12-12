@@ -90,11 +90,21 @@ const float VIBRATO_DEPTH = 0.02; // 2% frequency variation
 const float VIBRATO_SPEED = 10.0; // 10 Hz
 `;
   }
+  
+  if (options.fadeEffect !== 'none') {
+    code += `
+// Fade settings
+const int FADE_STEPS = ${options.fadeSteps};
+const int MIN_DUTY_TO_STOP = ${options.minDutyCycle};
+`;
+  }
+
 
   code += `
 // --- Track: ${track.name || `Track ${track.channel}`} on Pin ${pin} ---
 const int BUZZER_PIN = ${pin};
 const int LEDC_CHANNEL = 0;
+const int MAX_DUTY_CYCLE = ${options.maxDutyCycle};
 
 struct NoteDef {
   int freq;
@@ -114,14 +124,15 @@ struct NoteDef {
     
     let codeNotes: string[] = [];
     let lastTime = 0;
+    const tempoMultiplier = options.tempoMultiplier || 1.0;
 
     for (const note of sortedNotes) {
-        const pauseDuration = Math.round((note.time - lastTime) * 1000);
+        const pauseDuration = Math.round((note.time - lastTime) * 1000 / tempoMultiplier);
         if (pauseDuration > 10) {
             codeNotes.push(`  {0, ${pauseDuration}${options.useDynamics ? ", 0" : ""}}, // pause`);
         }
 
-        const noteDuration = Math.round(note.duration * 1000);
+        const noteDuration = Math.round(note.duration * 1000 / tempoMultiplier);
         const frequency = Math.round(midiNoteToFrequency(note.midi));
         const velocity = Math.round(note.velocity * 127);
         
@@ -165,14 +176,15 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
 `;
 
   if (options.useDynamics) {
-    playNoteFunction += '    int dutyCycle = map(velocity, 0, 127, 30, 255);\n';
+    playNoteFunction += '    int dutyCycle = map(velocity, 0, 127, 30, MAX_DUTY_CYCLE);\n';
   } else {
-    playNoteFunction += '    int dutyCycle = 128;\n';
+    playNoteFunction += '    int dutyCycle = MAX_DUTY_CYCLE;\n';
   }
 
   if (options.useVibrato) {
     playNoteFunction += `
     unsigned long noteStartTime = millis();
+    ledcWriteTone(LEDC_CHANNEL, freq);
     while (millis() - noteStartTime < duration) {
       float vibrato = 1.0 + VIBRATO_DEPTH * sin(2 * PI * VIBRATO_SPEED * (millis() - noteStartTime) / 1000.0);
       ledcWriteTone(LEDC_CHANNEL, freq * vibrato);
@@ -196,9 +208,11 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
     if (fadeIn) {
         playNoteFunction += `
     // Fade In
-    for (int dc = 0; dc <= dutyCycle; dc += 5) {
+    int delayPerStepIn = fadeTime > 0 ? fadeTime / FADE_STEPS : 0;
+    for (int i = 0; i <= FADE_STEPS; i++) {
+      int dc = map(i, 0, FADE_STEPS, 0, dutyCycle);
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle / 5 + 1));
+      if (delayPerStepIn > 0) delay(delayPerStepIn);
     }
 `;
     }
@@ -219,17 +233,16 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
     if (fadeOut) {
       playNoteFunction += `
     // Fade Out
-    int steps = 40;
-    int delayPerStep = fadeTime / steps;
-    for (int i = steps; i >= 0; i--) {
-      int dc = map(i, 0, steps, 0, dutyCycle);
-      if (dc < 20) {  
+    int delayPerStepOut = fadeTime > 0 ? fadeTime / FADE_STEPS : 0;
+    for (int i = FADE_STEPS; i >= 0; i--) {
+      int dc = map(i, 0, FADE_STEPS, 0, dutyCycle);
+      if (dc < MIN_DUTY_TO_STOP) {  
         ledcWriteTone(LEDC_CHANNEL, 0);
         ledcWrite(LEDC_CHANNEL, 0);
         break;
       }
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(delayPerStep);
+      if (delayPerStepOut > 0) delay(delayPerStepOut);
     }
 `;
     }
