@@ -3,7 +3,6 @@
 
 import { useState, useEffect } from "react";
 import { Download, Copy, SlidersHorizontal } from "lucide-react";
-import { generateEsp32Code } from "@/lib/midi";
 import type { MidiData, CodeGenerationOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -23,34 +22,35 @@ import {
 interface CodeGeneratorProps {
   midiData: MidiData;
   selectedTrackIndex: number;
+  options: CodeGenerationOptions;
+  onOptionChange: (options: CodeGenerationOptions) => void;
+  gpioPin: number;
+  onGpioPinChange: (pin: number) => void;
+  generatorFn: (track: MidiData['tracks'][0], pin: number, options: CodeGenerationOptions) => string;
 }
 
-export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGeneratorProps) {
+export default function CodeGenerator({ 
+  midiData, 
+  selectedTrackIndex,
+  options,
+  onOptionChange,
+  gpioPin,
+  onGpioPinChange,
+  generatorFn
+}: CodeGeneratorProps) {
   const { toast } = useToast();
   
-  const [gpioPin, setGpioPin] = useState<number>(25);
   const [generatedCode, setGeneratedCode] = useState<string>("");
-  
-  const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
-    useVibrato: false,
-    fadeEffect: 'none',
-    fadeDuration: 50,
-    useDynamics: true,
-    fadeSteps: 40,
-    minDutyCycle: 20,
-    maxDutyCycle: 128,
-    tempoMultiplier: 1.0,
-  });
 
   useEffect(() => {
     if (midiData && selectedTrackIndex !== null) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
-      const code = generateEsp32Code(selectedTrack, gpioPin, codeOptions);
+      const code = generatorFn(selectedTrack, gpioPin, options);
       setGeneratedCode(code);
     } else {
       setGeneratedCode("// Select a track to generate code.");
     }
-  }, [midiData, selectedTrackIndex, codeOptions, gpioPin]);
+  }, [midiData, selectedTrackIndex, options, gpioPin, generatorFn]);
 
   const handleDownload = () => {
     const blob = new Blob([generatedCode], { type: "text/plain" });
@@ -94,15 +94,15 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                     id="gpioPin"
                     type="number"
                     value={gpioPin}
-                    onChange={(e) => setGpioPin(parseInt(e.target.value, 10) || 0)}
+                    onChange={(e) => onGpioPinChange(parseInt(e.target.value, 10) || 0)}
                     className="w-24"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Tempo</Label>
                   <Select
-                    value={codeOptions.tempoMultiplier.toString()}
-                    onValueChange={(val) => setCodeOptions(o => ({...o, tempoMultiplier: parseFloat(val)}))}
+                    value={options.tempoMultiplier.toString()}
+                    onValueChange={(val) => onOptionChange({...options, tempoMultiplier: parseFloat(val)})}
                   >
                     <SelectTrigger className="w-[120px]">
                       <SelectValue placeholder="Tempo" />
@@ -120,8 +120,8 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                 <div className="space-y-1.5">
                   <Label>Max Duty Cycle</Label>
                   <Select
-                    value={codeOptions.maxDutyCycle.toString()}
-                    onValueChange={(val) => setCodeOptions(o => ({...o, maxDutyCycle: parseInt(val, 10)}))}
+                    value={options.maxDutyCycle.toString()}
+                    onValueChange={(val) => onOptionChange({...options, maxDutyCycle: parseInt(val, 10)})}
                   >
                     <SelectTrigger className="w-[120px]">
                       <SelectValue placeholder="Duty Cycle" />
@@ -137,18 +137,18 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                 </div>
               </div>
               <div className="flex items-center space-x-2 pt-2">
-                <Switch id="dynamics" checked={codeOptions.useDynamics} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useDynamics: checked}))} />
+                <Switch id="dynamics" checked={options.useDynamics} onCheckedChange={(checked) => onOptionChange({...options, useDynamics: checked})} />
                 <Label htmlFor="dynamics">Note Dynamics (Velocity)</Label>
               </div>
               <div className="flex items-center space-x-2">
-                <Switch id="vibrato" checked={codeOptions.useVibrato} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useVibrato: checked}))} />
+                <Switch id="vibrato" checked={options.useVibrato} onCheckedChange={(checked) => onOptionChange({...options, useVibrato: checked})} />
                 <Label htmlFor="vibrato">Vibrato Effect</Label>
               </div>
               <div>
                 <Label className="mb-2 block">Fade Effect</Label>
                 <RadioGroup
-                  value={codeOptions.fadeEffect}
-                  onValueChange={(value: CodeGenerationOptions['fadeEffect']) => setCodeOptions(o => ({...o, fadeEffect: value}))}
+                  value={options.fadeEffect}
+                  onValueChange={(value: CodeGenerationOptions['fadeEffect']) => onOptionChange({...options, fadeEffect: value})}
                   className="flex flex-wrap gap-x-4 gap-y-2"
                 >
                   <div className="flex items-center space-x-2">
@@ -169,15 +169,15 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                   </div>
                 </RadioGroup>
               </div>
-              {codeOptions.fadeEffect !== 'none' && (
+              {options.fadeEffect !== 'none' && (
                 <div className="space-y-4 pl-2 pt-2 animate-in fade-in-50 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="fadeDuration">Fade Duration (ms)</Label>
                     <Input
                       id="fadeDuration"
                       type="number"
-                      value={codeOptions.fadeDuration}
-                      onChange={(e) => setCodeOptions(o => ({...o, fadeDuration: parseInt(e.target.value, 10) || 0}))}
+                      value={options.fadeDuration}
+                      onChange={(e) => onOptionChange({...options, fadeDuration: parseInt(e.target.value, 10) || 0})}
                       className="w-24"
                     />
                   </div>
@@ -186,8 +186,8 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                     <Input
                       id="fadeSteps"
                       type="number"
-                      value={codeOptions.fadeSteps}
-                      onChange={(e) => setCodeOptions(o => ({...o, fadeSteps: parseInt(e.target.value, 10) || 0}))}
+                      value={options.fadeSteps}
+                      onChange={(e) => onOptionChange({...options, fadeSteps: parseInt(e.target.value, 10) || 0})}
                       className="w-24"
                     />
                   </div>
@@ -196,8 +196,8 @@ export default function CodeGenerator({ midiData, selectedTrackIndex }: CodeGene
                     <Input
                       id="minDutyCycle"
                       type="number"
-                      value={codeOptions.minDutyCycle}
-                      onChange={(e) => setCodeOptions(o => ({...o, minDutyCycle: parseInt(e.target.value, 10) || 0}))}
+                      value={options.minDutyCycle}
+                      onChange={(e) => onOptionChange({...options, minDutyCycle: parseInt(e.target.value, 10) || 0})}
                       className="w-24"
                     />
                   </div>

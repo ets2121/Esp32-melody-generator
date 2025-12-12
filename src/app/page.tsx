@@ -7,13 +7,16 @@ import { cn } from '@/lib/utils';
 import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
 import { parseMidiFile } from "@/app/actions";
-import type { MidiData, Track } from "@/lib/types";
+import type { MidiData, Track, CodeGenerationOptions } from "@/lib/types";
 
 import MidiUploader from '@/components/MidiUploader';
 import TrackSelector from '@/components/TrackSelector';
 import CodeGenerator from '@/components/CodeGenerator';
+import AdvancedCodeGenerator from '@/components/AdvancedCodeGenerator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2 } from 'lucide-react';
+import { generateEsp32Code, generateAdvancedEsp32Code } from "@/lib/midi";
+
 
 const initialState: { data: MidiData | null; error: string | null } = {
   data: null,
@@ -35,6 +38,18 @@ export default function Home() {
   const synths = useRef<Tone.PolySynth[]>([]);
   const scheduledEvents = useRef<number[]>([]);
   const currentlyPlayingRef = useRef(playingState);
+
+  const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
+    useVibrato: false,
+    fadeEffect: 'none',
+    fadeDuration: 50,
+    useDynamics: true,
+    fadeSteps: 40,
+    minDutyCycle: 20,
+    maxDutyCycle: 128,
+    tempoMultiplier: 1.0,
+  });
+  const [gpioPin, setGpioPin] = useState<number>(25);
 
   useEffect(() => {
     currentlyPlayingRef.current = playingState;
@@ -203,6 +218,11 @@ export default function Home() {
                     <CodeGenerator 
                         midiData={midiData}
                         selectedTrackIndex={selectedTrackIndex}
+                        options={codeOptions}
+                        onOptionChange={setCodeOptions}
+                        gpioPin={gpioPin}
+                        onGpioPinChange={setGpioPin}
+                        generatorFn={generateEsp32Code}
                     />
                  </div>
             )}
@@ -211,19 +231,34 @@ export default function Home() {
 
         <div className={cn(activeTab !== 'new-section' && 'hidden')}>
             <div className="container mx-auto px-4 py-8 md:py-12">
+              {midiData && selectedTrackIndex !== null ? (
+                <div className="animate-in fade-in-50 duration-500 space-y-8">
+                  <AdvancedCodeGenerator 
+                    midiData={midiData}
+                    selectedTrackIndex={selectedTrackIndex}
+                    options={codeOptions}
+                    onOptionChange={setCodeOptions}
+                    gpioPin={gpioPin}
+                    onGpioPinChange={setGpioPin}
+                    generatorFn={generateAdvancedEsp32Code}
+                  />
+
+                  {/* Placeholder for the second subsection */}
+                  <div className="flex items-center justify-center h-64 border-2 border-dashed rounded-lg">
+                      <p className="text-muted-foreground">Second subsection waiting for instructions...</p>
+                  </div>
+                </div>
+              ) : (
                 <div className="flex flex-col items-center text-center mb-12">
                     <Settings2 className="w-16 h-16 mb-4 text-primary" />
                     <h1 className="text-4xl md:text-5xl font-bold tracking-tighter font-headline">
                         New Section
                     </h1>
                     <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-                        This section is ready for new content.
+                        Upload a MIDI file and select a track to see content here.
                     </p>
                 </div>
-                 {/* Placeholder for new content */}
-                 <div className="flex items-center justify-center h-64 border-2 border-dashed rounded-lg">
-                    <p className="text-muted-foreground">Waiting for instructions...</p>
-                 </div>
+              )}
             </div>
         </div>
       </main>

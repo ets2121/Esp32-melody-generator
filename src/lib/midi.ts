@@ -267,3 +267,185 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
 
   return code;
 }
+
+// Generate advanced ESP32 code where options are variables
+export function generateAdvancedEsp32Code(
+  track: Track,
+  pin: number,
+  options: CodeGenerationOptions
+): string {
+  if (!track) {
+    return "// No track selected to generate code.";
+  }
+
+  const fadeEffectMap = {
+    'none': 0,
+    'in': 1,
+    'out': 2,
+    'both': 3
+  };
+
+  let code = `/*
+ * MidiMelody - Advanced ESP32 Buzzer Code
+ * Track: ${track.name || `Track ${track.channel}`}
+ *
+ * This code includes all options as variables. You can manually
+ * change the values in the "CONFIGURATION" section below to
+ * tweak the sound without regenerating the code.
+ *
+ * Connect a passive buzzer to GPIO pin ${pin} and GND.
+ */
+
+#include "Arduino.h"
+
+// =================== CONFIGURATION ===================
+// --- General Settings ---
+const int BUZZER_PIN = ${pin};
+const float TEMPO_MULTIPLIER = ${options.tempoMultiplier.toFixed(2)}f; // 0.5 = half speed, 1.0 = normal, 2.0 = double speed
+const int MAX_DUTY_CYCLE = ${options.maxDutyCycle};         // 0-255, sets the max volume. 128 is a good default.
+const bool USE_DYNAMICS = ${options.useDynamics};           // true = use note velocity, false = fixed volume
+
+// --- Vibrato Settings ---
+const bool USE_VIBRATO = ${options.useVibrato};
+const float VIBRATO_DEPTH = 0.02; // How much the pitch varies (e.g., 0.02 for 2%)
+const float VIBRATO_SPEED = 10.0; // How fast the pitch varies (in Hz)
+
+// --- Fade Effect Settings ---
+// 0=None, 1=Fade In, 2=Fade Out, 3=Both
+const int FADE_EFFECT = ${fadeEffectMap[options.fadeEffect]};
+const int FADE_DURATION_MS = ${options.fadeDuration}; // Duration of the fade in milliseconds
+const int FADE_STEPS = ${options.fadeSteps};           // Number of steps for the fade gradient
+const int MIN_DUTY_TO_STOP = ${options.minDutyCycle};  // At what duty cycle the fade-out should stop the tone
+// =====================================================
+
+
+const int LEDC_CHANNEL = 0;
+
+struct NoteDef {
+  int freq;
+  int duration;
+  int velocity;
+};
+
+`;
+
+  if (!track.notes || track.notes.length === 0) {
+      code += `const NoteDef melody[] = {};\n`;
+      code += `const int numNotes = 0;\n`;
+  } else {
+    const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+    
+    let codeNotes: string[] = [];
+    let lastTime = 0;
+
+    for (const note of sortedNotes) {
+        const pauseDuration = Math.round((note.time - lastTime) * 1000);
+        if (pauseDuration > 10) {
+            codeNotes.push(`  {0, ${pauseDuration}, 0}, // pause`);
+        }
+
+        const noteDuration = Math.round(note.duration * 1000);
+        const frequency = Math.round(midiNoteToFrequency(note.midi));
+        const velocity = Math.round(note.velocity * 127);
+        
+        let noteString = `  {${frequency}, ${noteDuration}, ${velocity}}, // ${note.name}`;
+        codeNotes.push(noteString);
+
+        lastTime = note.time + note.duration;
+    }
+    
+    code += `const NoteDef melody[] = {\n${codeNotes.join('\n')}\n};\n`;
+    code += `const int numNotes = sizeof(melody) / sizeof(melody[0]);\n`;
+  }
+
+  code += `
+void setup() {
+  Serial.begin(115200);
+  ledcSetup(LEDC_CHANNEL, 5000, 8);
+  ledcAttachPin(BUZZER_PIN, LEDC_CHANNEL);
+  Serial.println("MidiMelody Advanced Player Started!");
+}
+
+void loop() {
+  for (int i = 0; i < numNotes; i++) {
+    playNote(melody[i]);
+  }
+  Serial.println("Melody finished. Restarting in 5 seconds.");
+  delay(5000);
+}
+
+void playNote(NoteDef note) {
+  int duration = note.duration / TEMPO_MULTIPLIER;
+  if (duration <= 0) return;
+
+  if (note.freq > 0) {
+    int dutyCycle;
+    if (USE_DYNAMICS) {
+      dutyCycle = map(note.velocity, 0, 127, 30, MAX_DUTY_CYCLE);
+    } else {
+      dutyCycle = MAX_DUTY_CYCLE;
+    }
+
+    if (USE_VIBRATO) {
+      unsigned long noteStartTime = millis();
+      ledcWriteTone(LEDC_CHANNEL, note.freq);
+      while (millis() - noteStartTime < duration) {
+        float vibrato = 1.0 + VIBRATO_DEPTH * sin(2 * PI * VIBRATO_SPEED * (millis() - noteStartTime) / 1000.0);
+        ledcWriteTone(LEDC_CHANNEL, note.freq * vibrato);
+        ledcWrite(LEDC_CHANNEL, dutyCycle);
+        delay(1);
+      }
+    } else if (FADE_EFFECT != 0) {
+      ledcWriteTone(LEDC_CHANNEL, note.freq);
+      bool fadeIn = (FADE_EFFECT == 1 || FADE_EFFECT == 3);
+      bool fadeOut = (FADE_EFFECT == 2 || FADE_EFFECT == 3);
+      int fadeTime = FADE_DURATION_MS;
+
+      if (fadeTime * (fadeIn && fadeOut ? 2 : 1) > duration) {
+        fadeTime = duration / (fadeIn && fadeOut ? 2 : 1);
+      }
+
+      if (fadeIn) {
+        int delayPerStepIn = fadeTime > 0 ? fadeTime / FADE_STEPS : 0;
+        for (int i = 0; i <= FADE_STEPS; i++) {
+          int dc = map(i, 0, FADE_STEPS, 0, dutyCycle);
+          ledcWrite(LEDC_CHANNEL, dc);
+          if (delayPerStepIn > 0) delay(delayPerStepIn);
+        }
+      }
+
+      ledcWrite(LEDC_CHANNEL, dutyCycle);
+      int remainingDuration = duration - (fadeIn ? fadeTime : 0) - (fadeOut ? fadeTime : 0);
+      if (remainingDuration > 0) {
+        delay(remainingDuration);
+      }
+
+      if (fadeOut) {
+        int delayPerStepOut = fadeTime > 0 ? fadeTime / FADE_STEPS : 0;
+        for (int i = FADE_STEPS; i >= 0; i--) {
+          int dc = map(i, 0, FADE_STEPS, 0, dutyCycle);
+          if (dc < MIN_DUTY_TO_STOP) {
+            ledcWriteTone(LEDC_CHANNEL, 0);
+            ledcWrite(LEDC_CHANNEL, 0);
+            break;
+          }
+          ledcWrite(LEDC_CHANNEL, dc);
+          if (delayPerStepOut > 0) delay(delayPerStepOut);
+        }
+      }
+    } else {
+      ledcWriteTone(LEDC_CHANNEL, note.freq);
+      ledcWrite(LEDC_CHANNEL, dutyCycle);
+      delay(duration);
+    }
+  } else {
+    // It's a pause
+    ledcWriteTone(LEDC_CHANNEL, 0);
+    delay(duration);
+  }
+  // Stop the tone after the note is done.
+  ledcWriteTone(LEDC_CHANNEL, 0);
+}
+`;
+  return code;
+}
