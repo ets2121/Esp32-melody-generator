@@ -124,15 +124,15 @@ struct NoteDef {
     
     let codeNotes: string[] = [];
     let lastTime = 0;
-    const tempoMultiplier = options.tempoMultiplier || 1.0;
+    const tempoMultiplier = 1.0 / (options.tempoMultiplier || 1.0);
 
     for (const note of sortedNotes) {
-        const pauseDuration = Math.round((note.time - lastTime) * 1000 / tempoMultiplier);
+        const pauseDuration = Math.round((note.time - lastTime) * 1000 * tempoMultiplier);
         if (pauseDuration > 10) {
             codeNotes.push(`  {0, ${pauseDuration}${options.useDynamics ? ", 0" : ""}}, // pause`);
         }
 
-        const noteDuration = Math.round(note.duration * 1000 / tempoMultiplier);
+        const noteDuration = Math.round(note.duration * 1000 * tempoMultiplier);
         const frequency = Math.round(midiNoteToFrequency(note.midi));
         const velocity = Math.round(note.velocity * 127);
         
@@ -303,10 +303,10 @@ export function generateAdvancedEsp32Code(
 const int BUZZER_PIN = ${pin};
 const float TEMPO_MULTIPLIER = ${options.tempoMultiplier.toFixed(2)}f; // 0.5 = half speed, 1.0 = normal, 2.0 = double speed
 const int MAX_DUTY_CYCLE = ${options.maxDutyCycle};         // 0-255, sets the max volume. 128 is a good default.
-const bool USE_DYNAMICS = ${options.useDynamics};           // true = use note velocity, false = fixed volume
+const bool USE_DYNAMICS = ${options.useDynamics.toString()};           // true = use note velocity, false = fixed volume
 
 // --- Vibrato Settings ---
-const bool USE_VIBRATO = ${options.useVibrato};
+const bool USE_VIBRATO = ${options.useVibrato.toString()};
 const float VIBRATO_DEPTH = 0.02; // How much the pitch varies (e.g., 0.02 for 2%)
 const float VIBRATO_SPEED = 10.0; // How fast the pitch varies (in Hz)
 
@@ -326,6 +326,8 @@ struct NoteDef {
   int duration;
   int velocity;
 };
+
+void playNote(NoteDef note);
 
 `;
 
