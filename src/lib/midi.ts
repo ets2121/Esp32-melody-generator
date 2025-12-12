@@ -223,6 +223,9 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
       ledcWrite(LEDC_CHANNEL, dc);
       delay(fadeTime / (dutyCycle / 5 + 1));
     }
+    // Ensure the tone is fully off.
+    ledcWrite(LEDC_CHANNEL, 0);
+    ledcWriteTone(LEDC_CHANNEL, 0);
 `;
     }
 
