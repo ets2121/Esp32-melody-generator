@@ -118,7 +118,7 @@ export default function AdvancedCodeGenerator({
         </div>
       </CardHeader>
       <CardContent>
-          <Tabs defaultValue="code-generator">
+          <Tabs defaultValue="code-generator" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="code-generator">Advanced Code Generator</TabsTrigger>
                 <TabsTrigger value="coming-soon" disabled>Coming Soon...</TabsTrigger>
@@ -302,6 +302,3 @@ export default function AdvancedCodeGenerator({
     </Card>
   );
 }
-
-    
-    
