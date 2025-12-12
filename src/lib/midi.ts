@@ -332,7 +332,7 @@ export function generateAdvancedEsp32CodeWithHeader(
 
   const configBlock = `// =================== CONFIGURATION ===================
 // --- General Settings ---
-const int BUZZER_PIN = ${pin};
+int BUZZER_PIN = ${pin};
 float TEMPO_MULTIPLIER = ${options.tempoMultiplier.toFixed(2)}f; // 0.5 = half speed, 1.0 = normal, 2.0 = double speed
 int MAX_DUTY_CYCLE = ${options.maxDutyCycle};         // 0-255, sets the max volume. 128 is a good default.
 bool USE_DYNAMICS = ${options.useDynamics.toString()};           // true = use note velocity, false = fixed volume
@@ -490,13 +490,14 @@ void loop() {
 
 #include "Arduino.h"
 
-${configBlock.replace('const int BUZZER_PIN', 'int BUZZER_PIN')}
+${configBlock}
 
 const int LEDC_CHANNEL = 0;
 
 ${noteDefStruct}
 
-void playNote(NoteDef note);
+${melodyArrayString}
+${numNotesString}
 
 void setup() {
   Serial.begin(115200);
@@ -513,9 +514,6 @@ void loop() {
   delay(5000);
 }
 
-${melodyArrayString}
-${numNotesString}
-
 ${playNoteFunction}
 `;
 
@@ -529,7 +527,7 @@ ${playNoteFunction}
 #include "Arduino.h"
 #include "melody.h"
 
-${configBlock.replace('const int BUZZER_PIN', 'int BUZZER_PIN')}
+${configBlock}
 ${commonStructure}
 ${playNoteFunction}
 `;
@@ -745,6 +743,7 @@ const code = `
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
 #include "ArduinoJson.h"
+#include <vector>
 
 // =================== WIFI & SERVER CONFIG ===================
 const char* ssid = "${options.wifiSsid}";
@@ -827,6 +826,7 @@ void loadSettings() {
   preferences.end();
   
   parseMelody(currentConfig.melody);
+  ledcDetachPin(currentConfig.gpioPin);
   ledcAttachPin(currentConfig.gpioPin, LEDC_CHANNEL);
 }
 
@@ -845,6 +845,7 @@ void saveSettings() {
   preferences.end();
   
   parseMelody(currentConfig.melody);
+  ledcDetachPin(currentConfig.gpioPin);
   ledcAttachPin(currentConfig.gpioPin, LEDC_CHANNEL);
 }
 

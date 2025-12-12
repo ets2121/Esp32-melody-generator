@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Download, Copy, SlidersHorizontal, Wifi, Save } from "lucide-react";
+import { Download, Copy, SlidersHorizontal, Wifi } from "lucide-react";
 import type { MidiData, CodeGenerationOptions } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,6 +113,7 @@ export default function WebConfigGenerator({
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center"><SlidersHorizontal className="mr-2 h-4 w-4" /> Shared Buzzer & Code Options</CardTitle>
+                    <CardDescription>These will be the default values saved on your ESP32.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -240,7 +241,7 @@ export default function WebConfigGenerator({
                     <CardTitle>Generated Web Configurator Code</CardTitle>
                     <CardDescription>
                         This single file contains the web server, WebSocket logic, and melody data. 
-                        Upload it to your ESP32.
+                        Upload it to your ESP32. Once uploaded, connect to the same Wi-Fi, find the device's IP address in the Serial Monitor, and access it from your browser.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
