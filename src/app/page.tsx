@@ -241,11 +241,6 @@ export default function Home() {
                     gpioPin={gpioPin}
                     onGpioPinChange={setGpioPin}
                   />
-
-                  {/* Placeholder for the second subsection */}
-                  <div className="flex items-center justify-center h-64 border-2 border-dashed rounded-lg">
-                      <p className="text-muted-foreground">Second subsection waiting for instructions...</p>
-                  </div>
                 </div>
               ) : (
                 <div className="flex flex-col items-center text-center mb-12">
@@ -290,3 +285,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
