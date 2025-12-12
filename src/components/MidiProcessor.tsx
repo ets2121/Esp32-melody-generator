@@ -33,7 +33,7 @@ export default function MidiProcessor() {
   
   const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
     useVibrato: false,
-    useFade: false,
+    fadeEffect: 'none',
     useDynamics: true,
   });
 
@@ -323,9 +323,30 @@ a.click();
                         <Switch id="vibrato" checked={codeOptions.useVibrato} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useVibrato: checked}))} />
                         <Label htmlFor="vibrato">Vibrato Effect</Label>
                       </div>
-                      <div className="flex items-center space-x-2">
-                        <Switch id="fade" checked={codeOptions.useFade} onCheckedChange={(checked) => setCodeOptions(o => ({...o, useFade: checked}))} />
-                        <Label htmlFor="fade">Fade In/Out</Label>
+                      <div>
+                        <Label className="mb-2 block">Fade Effect</Label>
+                        <RadioGroup 
+                          value={codeOptions.fadeEffect} 
+                          onValueChange={(value: CodeGenerationOptions['fadeEffect']) => setCodeOptions(o => ({...o, fadeEffect: value}))}
+                          className="flex space-x-4"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="none" id="fade-none" />
+                            <Label htmlFor="fade-none">None</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="in" id="fade-in" />
+                            <Label htmlFor="fade-in">In</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="out" id="fade-out" />
+                            <Label htmlFor="fade-out">Out</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="both" id="fade-both" />
+                            <Label htmlFor="fade-both">Both</Label>
+                          </div>
+                        </RadioGroup>
                       </div>
                    </div>
                 </div>

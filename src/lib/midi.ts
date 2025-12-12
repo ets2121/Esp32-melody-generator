@@ -180,31 +180,49 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
       delay(1); // Small delay to allow for vibrato effect
     }
 `;
-  } else if (options.useFade) {
+  } else if (options.fadeEffect !== 'none') {
+    const fadeIn = options.fadeEffect === 'in' || options.fadeEffect === 'both';
+    const fadeOut = options.fadeEffect === 'out' || options.fadeEffect === 'both';
+    
     playNoteFunction += `
+    ledcWriteTone(LEDC_CHANNEL, freq);
     int fadeTime = duration > 200 ? duration / 10 : 20;
     if (fadeTime <= 0) fadeTime = 1;
 
-    ledcWriteTone(LEDC_CHANNEL, freq);
-
+`;
+    if (fadeIn) {
+        playNoteFunction += `
     // Fade In
     for (int dc = 0; dc < dutyCycle; dc += 5) {
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle / 5));
+      delay(fadeTime / (dutyCycle / 5 + 1));
     }
-    ledcWrite(LEDC_CHANNEL, dutyCycle);
+`;
+    }
 
-    int remainingDuration = duration - (2 * fadeTime);
+    playNoteFunction += `    ledcWrite(LEDC_CHANNEL, dutyCycle);\n`;
+
+    let remainingDurationCalc = `duration`;
+    if(fadeIn) remainingDurationCalc += ` - fadeTime`;
+    if(fadeOut) remainingDurationCalc += ` - fadeTime`;
+
+    playNoteFunction += `
+    int remainingDuration = ${remainingDurationCalc};
     if (remainingDuration > 0) {
       delay(remainingDuration);
     }
+`;
     
+    if (fadeOut) {
+      playNoteFunction += `
     // Fade Out
     for (int dc = dutyCycle; dc > 0; dc -= 5) {
       ledcWrite(LEDC_CHANNEL, dc);
-      delay(fadeTime / (dutyCycle / 5));
+      delay(fadeTime / (dutyCycle / 5 + 1));
     }
 `;
+    }
+
   } else {
     playNoteFunction += `
     ledcWriteTone(LEDC_CHANNEL, freq);

@@ -25,6 +25,6 @@ export interface MidiData extends ParsedMidi {
 
 export interface CodeGenerationOptions {
   useVibrato: boolean;
-  useFade: boolean;
+  fadeEffect: 'none' | 'in' | 'out' | 'both';
   useDynamics: boolean;
 }
