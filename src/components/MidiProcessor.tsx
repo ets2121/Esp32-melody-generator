@@ -264,17 +264,28 @@ export default function MidiProcessor() {
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-[40px]"></TableHead>
+                        <TableHead className="w-[50px] text-center">Play</TableHead>
                         <TableHead>Track</TableHead>
                         <TableHead>Instrument</TableHead>
                         <TableHead className="text-right">Notes</TableHead>
-                        <TableHead className="w-[50px] text-right">Play</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {midiData.tracks.map((track, index) => (
+                        track.notes.length > 0 &&
                         <TableRow key={index} data-state={selectedTrackIndex === index ? 'selected' : ''}>
                           <TableCell>
                             <RadioGroupItem value={index.toString()} id={`track-${index}`} aria-label={`Select track ${index + 1}`} />
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => playTracks([index], index)}
+                              >
+                                {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                                <span className="sr-only">Play track {index+1}</span>
+                              </Button>
                           </TableCell>
                           <TableCell>
                             <Label htmlFor={`track-${index}`} className="font-medium cursor-pointer">{track.name || `Track ${index + 1}`}</Label>
@@ -284,17 +295,6 @@ export default function MidiProcessor() {
                           </TableCell>
                           <TableCell className="text-muted-foreground">{track.instrument}</TableCell>
                           <TableCell className="text-right">{track.notes.length}</TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => playTracks([index], index)}
-                                disabled={track.notes.length === 0}
-                              >
-                                {playingState.isPlaying && playingState.trackIndex === index ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                                <span className="sr-only">Play track {index+1}</span>
-                              </Button>
-                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
