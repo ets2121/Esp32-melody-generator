@@ -1153,6 +1153,7 @@ Player player2 = {
   melody2, numNotes2, 0, 0, false
 };
 
+void updatePlayer(Player& player);
 
 void setup() {
   Serial.begin(115200);
@@ -1169,6 +1170,13 @@ void setup() {
   // Start playing both melodies immediately
   player1.noteStartTime = millis();
   player2.noteStartTime = millis();
+}
+
+void loop() {
+  updatePlayer(player1);
+  updatePlayer(player2);
+  // Add a small delay to prevent the loop from running too fast and starving other tasks
+  delay(1); 
 }
 
 void updatePlayer(Player& player) {
@@ -1205,13 +1213,6 @@ void updatePlayer(Player& player) {
       ledcWriteTone(player.ledcChannel, 0);
     }
   }
-}
-
-void loop() {
-  updatePlayer(player1);
-  updatePlayer(player2);
-  // Add a small delay to prevent the loop from running too fast and starving other tasks
-  delay(1); 
 }
 `;
 
