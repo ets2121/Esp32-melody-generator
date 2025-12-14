@@ -1,4 +1,5 @@
-import type { Track, CodeGenerationOptions, AdvancedCodeParts } from "@/lib/types";
+
+import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
 export function detectMelodyTrack(tracks: Track[]): number {
@@ -1022,4 +1023,224 @@ void loop() {
 }
 `;
 return code;
+}
+
+function getMelodyArrayAsString(track: Track, tempoMultiplier: number): string {
+  const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+  let codeNotes: string[] = [];
+  let lastTime = 0;
+  const effectiveTempoMultiplier = 1.0 / (tempoMultiplier || 1.0);
+
+  for (const note of sortedNotes) {
+      const pauseDuration = Math.round((note.time - lastTime) * 1000 * effectiveTempoMultiplier);
+      if (pauseDuration > 10) {
+          codeNotes.push(`  {0, ${pauseDuration}, 0}`);
+      }
+
+      const noteDuration = Math.round(note.duration * 1000 * effectiveTempoMultiplier);
+      const frequency = Math.round(midiNoteToFrequency(note.midi));
+      const velocity = Math.round(note.velocity * 127);
+      
+      codeNotes.push(`  {${frequency}, ${noteDuration}, ${velocity}}`);
+
+      lastTime = note.time + note.duration;
+  }
+  return `{\n${codeNotes.join(',\n')}\n};`;
+}
+
+export function generateEsp32DuetCode(
+  tracks: [Track, Track],
+  options: [CodeGenerationOptions, CodeGenerationOptions]
+): DuetCodeParts {
+  const [track1, track2] = tracks;
+  const [options1, options2] = options;
+
+  if (!track1 || !track2) {
+    const placeholder = "// Select two tracks to generate duet code.";
+    return {
+      fullIno: placeholder,
+      mainIno: placeholder,
+      headerFile: placeholder,
+      melody1Array: placeholder,
+      melody2Array: placeholder
+    };
+  }
+
+  const melody1ArrayString = `const NoteDef melody1[] = ${getMelodyArrayAsString(track1, options1.tempoMultiplier)}`;
+  const melody2ArrayString = `const NoteDef melody2[] = ${getMelodyArrayAsString(track2, options2.tempoMultiplier)}`;
+  const numNotes1String = `const int numNotes1 = sizeof(melody1) / sizeof(melody1[0]);`;
+  const numNotes2String = `const int numNotes2 = sizeof(melody2) / sizeof(melody2[0]);`;
+  
+  const noteDefStruct = `struct NoteDef {
+  int freq;
+  int duration;
+  int velocity;
+};`;
+
+const headerFile = `/*
+ * MidiMelody - Duet Melody Header File
+ * Track 1: ${track1.name || `Track ${track1.channel}`}
+ * Track 2: ${track2.name || `Track ${track2.channel}`}
+ */
+
+#ifndef MELODY_H
+#define MELODY_H
+
+#if ARDUINO >= 100
+  #include "Arduino.h"
+#else
+  #include "WProgram.h"
+#endif
+
+${noteDefStruct}
+
+// Melody for Player 1
+${melody1ArrayString}
+${numNotes1String}
+
+// Melody for Player 2
+${melody2ArrayString}
+${numNotes2String}
+
+#endif // MELODY_H
+`;
+
+const mainIno = `/*
+ * MidiMelody - Non-Blocking Duet Player
+ *
+ * This sketch plays two melodies simultaneously on two different buzzers
+ * using a non-blocking approach with millis().
+ *
+ * It requires the "melody.h" file in the same directory.
+ */
+#include "Arduino.h"
+#include "melody.h"
+
+// =================== PLAYER 1 CONFIG ===================
+const int BUZZER_PIN_1 = ${options1.gpioPin};
+const int LEDC_CHANNEL_1 = 0;
+const int MAX_DUTY_CYCLE_1 = ${options1.maxDutyCycle};
+const bool USE_DYNAMICS_1 = ${options1.useDynamics};
+
+// =================== PLAYER 2 CONFIG ===================
+const int BUZZER_PIN_2 = ${options2.gpioPin};
+const int LEDC_CHANNEL_2 = 1;
+const int MAX_DUTY_CYCLE_2 = ${options2.maxDutyCycle};
+const bool USE_DYNAMICS_2 = ${options2.useDynamics};
+
+// Player State Machine
+struct Player {
+  const int buzzerPin;
+  const int ledcChannel;
+  const int maxDutyCycle;
+  const bool useDynamics;
+
+  const NoteDef* melody;
+  const int numNotes;
+
+  int currentNoteIndex;
+  unsigned long noteStartTime;
+  bool isPlaying;
+};
+
+Player player1 = {
+  BUZZER_PIN_1, LEDC_CHANNEL_1, MAX_DUTY_CYCLE_1, USE_DYNAMICS_1,
+  melody1, numNotes1, 0, 0, false
+};
+
+Player player2 = {
+  BUZZER_PIN_2, LEDC_CHANNEL_2, MAX_DUTY_CYCLE_2, USE_DYNAMICS_2,
+  melody2, numNotes2, 0, 0, false
+};
+
+
+void setup() {
+  Serial.begin(115200);
+
+  // Setup Player 1
+  ledcSetup(player1.ledcChannel, 5000, 8);
+  ledcAttachPin(player1.buzzerPin, player1.ledcChannel);
+
+  // Setup Player 2
+  ledcSetup(player2.ledcChannel, 5000, 8);
+  ledcAttachPin(player2.buzzerPin, player2.ledcChannel);
+
+  Serial.println("MidiMelody Duet Player Started!");
+  // Start playing both melodies immediately
+  player1.noteStartTime = millis();
+  player2.noteStartTime = millis();
+}
+
+void updatePlayer(Player& player) {
+  if (player.currentNoteIndex >= player.numNotes) {
+    // End of melody, reset for next loop
+    player.currentNoteIndex = 0;
+    player.noteStartTime = millis();
+  }
+
+  unsigned long currentTime = millis();
+  NoteDef currentNote = player.melody[player.currentNoteIndex];
+  
+  if (currentTime - player.noteStartTime >= currentNote.duration) {
+    // Time for the next note
+    player.currentNoteIndex++;
+    if (player.currentNoteIndex >= player.numNotes) {
+      player.currentNoteIndex = 0; // Loop from the beginning
+    }
+    currentNote = player.melody[player.currentNoteIndex];
+    player.noteStartTime = currentTime;
+
+    // Start playing the new note
+    if (currentNote.freq > 0) {
+      int dutyCycle;
+      if (player.useDynamics) {
+        dutyCycle = map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle);
+      } else {
+        dutyCycle = player.maxDutyCycle;
+      }
+      ledcWriteTone(player.ledcChannel, currentNote.freq);
+      ledcWrite(player.ledcChannel, dutyCycle);
+    } else {
+      // Pause
+      ledcWriteTone(player.ledcChannel, 0);
+    }
+  }
+}
+
+void loop() {
+  updatePlayer(player1);
+  updatePlayer(player2);
+  // Add a small delay to prevent the loop from running too fast and starving other tasks
+  delay(1); 
+}
+`;
+
+const fullIno = `/*
+ * MidiMelody - Non-Blocking Duet Player (Full Sketch)
+ */
+#include "Arduino.h"
+
+// --- Note Definition ---
+${noteDefStruct}
+
+// --- Melody Data ---
+// Melody for Player 1
+${melody1ArrayString}
+${numNotes1String}
+
+// Melody for Player 2
+${melody2ArrayString}
+${numNotes2String}
+
+${mainIno.substring(mainIno.indexOf("// =================== PLAYER 1 CONFIG ==================="))}
+`;
+
+
+  return {
+    fullIno,
+    mainIno,
+    headerFile,
+    melody1Array: `${melody1ArrayString}\n${numNotes1String}`,
+    melody2Array: `${melody2ArrayString}\n${numNotes2String}`
+  };
 }

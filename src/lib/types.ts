@@ -34,6 +34,7 @@ export interface CodeGenerationOptions {
   tempoMultiplier: number;
   wifiSsid?: string;
   wifiPassword?: string;
+  gpioPin?: number;
 }
 
 export interface AdvancedCodeParts {
@@ -41,4 +42,12 @@ export interface AdvancedCodeParts {
   mainIno: string;
   headerFile: string;
   melodyArray: string;
+}
+
+export interface DuetCodeParts {
+  fullIno: string;
+  mainIno: string;
+  headerFile: string;
+  melody1Array: string;
+  melody2Array: string;
 }

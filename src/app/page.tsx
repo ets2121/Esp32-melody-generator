@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useTransition, useEffect, useActionState, useRef } from 'react';
-import { Music4, Settings2, Sparkles, Music } from "lucide-react";
+import { Music4, Settings2, Sparkles, Music, Users } from "lucide-react";
 import { cn } from '@/lib/utils';
 import { useToast } from "@/hooks/use-toast";
 import * as Tone from "tone";
@@ -13,9 +13,11 @@ import MidiUploader from '@/components/MidiUploader';
 import TrackSelector from '@/components/TrackSelector';
 import CodeGenerator from '@/components/CodeGenerator';
 import AdvancedCodeGenerator from '@/components/AdvancedCodeGenerator';
+import DuetTrackSelector from '@/components/DuetTrackSelector';
+import DuetCodeGenerator from '@/components/DuetCodeGenerator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2 } from 'lucide-react';
-import { generateEsp32Code } from "@/lib/midi";
+import { generateEsp32Code, generateEsp32DuetCode } from "@/lib/midi";
 
 
 const initialState: { data: MidiData | null; error: string | null } = {
@@ -32,13 +34,18 @@ export default function Home() {
   const { toast } = useToast();
 
   const [midiData, setMidiData] = useState<MidiData | null>(null);
+  // For single track mode
   const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
+  // For duet mode
+  const [selectedDuetIndices, setSelectedDuetIndices] = useState<number[]>([]);
 
-  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' }>({ isPlaying: false, trackIndex: null });
+
+  const [playingState, setPlayingState] = useState<{ isPlaying: boolean; trackIndex: number | null | 'all' | string }>({ isPlaying: false, trackIndex: null });
   const synths = useRef<Tone.PolySynth[]>([]);
   const scheduledEvents = useRef<number[]>([]);
   const currentlyPlayingRef = useRef(playingState);
 
+  // Options for single melody generator
   const [codeOptions, setCodeOptions] = useState<CodeGenerationOptions>({
     useVibrato: false,
     fadeEffect: 'none',
@@ -50,6 +57,13 @@ export default function Home() {
     tempoMultiplier: 1.0,
   });
   const [gpioPin, setGpioPin] = useState<number>(25);
+
+  // Options for duet generator
+  const [duetOptions, setDuetOptions] = useState<[CodeGenerationOptions, CodeGenerationOptions]>([
+      { ...codeOptions, gpioPin: 12 },
+      { ...codeOptions, gpioPin: 13 }
+  ]);
+
 
   useEffect(() => {
     currentlyPlayingRef.current = playingState;
@@ -84,7 +98,7 @@ export default function Home() {
     setPlayingState({ isPlaying: false, trackIndex: null });
   };
   
-  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all') => {
+  const playTracks = async (trackIndices: number[], playIdentifier: number | 'all' | string) => {
     if (playingState.isPlaying && playingState.trackIndex === playIdentifier) {
       stopPlayback();
       return;
@@ -144,7 +158,9 @@ export default function Home() {
       stopPlayback(); // Stop any playback from previous file
       setMidiData(formState.data);
       setupSynths(formState.data.tracks);
+      // Reset selections
       setSelectedTrackIndex(formState.data.melodyTrackIndex);
+      setSelectedDuetIndices([]);
     }
     if (formState.error) {
       toast({
@@ -170,10 +186,18 @@ export default function Home() {
     stopPlayback();
     setMidiData(null);
     setSelectedTrackIndex(null);
+    setSelectedDuetIndices([]);
     startTransition(() => {
       formAction(formData);
     });
   };
+
+  const commonMidiUploader = (
+    <MidiUploader 
+        isPending={isPending}
+        handleFormSubmit={handleFormSubmit}
+    />
+  );
 
 
   return (
@@ -191,47 +215,68 @@ export default function Home() {
             </DialogContent>
         </Dialog>
         
-        <div className="container mx-auto px-4 py-8 md:py-12 space-y-8">
-            <MidiUploader 
-                isPending={isPending}
-                handleFormSubmit={handleFormSubmit}
-            />
+        <div className={cn(activeTab !== 'midi-processor' && 'hidden')}>
+            <div className="container mx-auto px-4 py-8 md:py-12 space-y-8">
+              {commonMidiUploader}
+              {midiData && (
+                  <div className="animate-in fade-in-50 duration-500">
+                      <TrackSelector
+                          midiData={midiData}
+                          selectedTrackIndex={selectedTrackIndex}
+                          onTrackSelect={setSelectedTrackIndex}
+                          playingState={playingState}
+                          onPlay={playTracks}
+                      />
+                  </div>
+              )}
+              {midiData && selectedTrackIndex !== null && (
+                   <div className="animate-in fade-in-50 duration-500 mt-8">
+                      <CodeGenerator 
+                          midiData={midiData}
+                          selectedTrackIndex={selectedTrackIndex}
+                          options={codeOptions}
+                          onOptionChange={setCodeOptions}
+                          gpioPin={gpioPin}
+                          onGpioPinChange={setGpioPin}
+                          generatorFn={generateEsp32Code}
+                      />
+                   </div>
+              )}
+            </div>
+        </div>
 
-            {midiData && (
+        <div className={cn(activeTab !== 'duet-mode' && 'hidden')}>
+            <div className="container mx-auto px-4 py-8 md:py-12 space-y-8">
+              {commonMidiUploader}
+              {midiData && (
                 <div className="animate-in fade-in-50 duration-500">
-                    <TrackSelector
+                    <DuetTrackSelector
                         midiData={midiData}
-                        selectedTrackIndex={selectedTrackIndex}
-                        onTrackSelect={setSelectedTrackIndex}
+                        selectedTrackIndices={selectedDuetIndices}
+                        onTrackSelect={setSelectedDuetIndices}
                         playingState={playingState}
                         onPlay={playTracks}
                     />
                 </div>
-            )}
-        </div>
-
-
-        <div className={cn(activeTab !== 'midi-processor' && 'hidden')}>
-          <div className="container mx-auto px-4">
-            {midiData && selectedTrackIndex !== null && (
+              )}
+              {midiData && selectedDuetIndices.length === 2 && (
                  <div className="animate-in fade-in-50 duration-500 mt-8">
-                    <CodeGenerator 
+                    <DuetCodeGenerator 
                         midiData={midiData}
-                        selectedTrackIndex={selectedTrackIndex}
-                        options={codeOptions}
-                        onOptionChange={setCodeOptions}
-                        gpioPin={gpioPin}
-                        onGpioPinChange={setGpioPin}
-                        generatorFn={generateEsp32Code}
+                        selectedTrackIndices={selectedDuetIndices}
+                        options={duetOptions}
+                        onOptionChange={setDuetOptions}
+                        generatorFn={generateEsp32DuetCode}
                     />
                  </div>
-            )}
-          </div>
+              )}
+            </div>
         </div>
 
-        <div className={cn(activeTab !== 'new-section' && 'hidden')}>
+
+        <div className={cn(activeTab !== 'advanced-mode' && 'hidden')}>
             <div className="container mx-auto px-4 py-8 md:py-12">
-              {midiData && selectedTrackIndex !== null ? (
+              {midiData ? (
                 <div className="animate-in fade-in-50 duration-500 space-y-8">
                   <AdvancedCodeGenerator 
                     midiData={midiData}
@@ -268,13 +313,23 @@ export default function Home() {
             )}
           >
             <Music className="w-6 h-6" />
-            <span className="text-xs font-medium">Midi Melody</span>
+            <span className="text-xs font-medium">Melody</span>
           </button>
           <button
-            onClick={() => setActiveTab('new-section')}
+            onClick={() => setActiveTab('duet-mode')}
             className={cn(
               "flex flex-col items-center justify-center w-full h-full gap-1 transition-colors",
-              activeTab === 'new-section' ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              activeTab === 'duet-mode' ? "text-primary" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Users className="w-6 h-6" />
+            <span className="text-xs font-medium">Duet</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('advanced-mode')}
+            className={cn(
+              "flex flex-col items-center justify-center w-full h-full gap-1 transition-colors",
+              activeTab === 'advanced-mode' ? "text-primary" : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Sparkles className="w-6 h-6" />
@@ -285,5 +340,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
