@@ -1119,13 +1119,13 @@ const mainIno = `/*
 
 // =================== PLAYER 1 CONFIG ===================
 const int BUZZER_PIN_1 = ${options1.gpioPin};
-const int LEDC_CHANNEL_1 = 0;
+const int LEDC_CHANNEL_1 = 2; // Using channel 2
 const int MAX_DUTY_CYCLE_1 = ${options1.maxDutyCycle};
 const bool USE_DYNAMICS_1 = ${options1.useDynamics};
 
 // =================== PLAYER 2 CONFIG ===================
 const int BUZZER_PIN_2 = ${options2.gpioPin};
-const int LEDC_CHANNEL_2 = 1;
+const int LEDC_CHANNEL_2 = 9; // Using channel 9
 const int MAX_DUTY_CYCLE_2 = ${options2.maxDutyCycle};
 const bool USE_DYNAMICS_2 = ${options2.useDynamics};
 
@@ -1141,7 +1141,7 @@ struct Player {
 
   int currentNoteIndex;
   unsigned long noteStartTime;
-  bool isPlaying;
+  bool isFinished;
 };
 
 Player player1 = {
@@ -1155,6 +1155,7 @@ Player player2 = {
 };
 
 void updatePlayer(Player& player);
+void resetPlayers();
 
 void setup() {
   Serial.begin(115200);
@@ -1168,32 +1169,61 @@ void setup() {
   ledcAttachPin(player2.buzzerPin, player2.ledcChannel);
 
   Serial.println("MidiMelody Duet Player Started!");
-  // Start playing both melodies immediately
-  player1.noteStartTime = millis();
-  player2.noteStartTime = millis();
+  resetPlayers();
 }
 
 void loop() {
-  updatePlayer(player1);
-  updatePlayer(player2);
-  // Add a small delay to prevent the loop from running too fast and starving other tasks
+  if (!player1.isFinished) {
+    updatePlayer(player1);
+  }
+  if (!player2.isFinished) {
+    updatePlayer(player2);
+  }
+
+  // If both players have finished their melodies, wait and then reset them
+  if (player1.isFinished && player2.isFinished) {
+    Serial.println("Both melodies finished. Restarting in 3 seconds.");
+    delay(3000);
+    resetPlayers();
+  }
+  
+  // A small delay to prevent the loop from running too fast.
   delay(1); 
 }
 
+void resetPlayers() {
+  player1.currentNoteIndex = 0;
+  player1.isFinished = (player1.numNotes == 0);
+  player1.noteStartTime = millis();
+
+  player2.currentNoteIndex = 0;
+  player2.isFinished = (player2.numNotes == 0);
+  player2.noteStartTime = millis();
+}
+
 void updatePlayer(Player& player) {
+  // If the player has already finished, do nothing.
+  if (player.isFinished) {
+    return;
+  }
+  
   unsigned long currentTime = millis();
   NoteDef currentNote = player.melody[player.currentNoteIndex];
 
+  // Check if the duration of the current note has passed
   if (currentTime - player.noteStartTime >= currentNote.duration) {
-    // Time for the next note
+    player.noteStartTime = currentTime; // Start time of the next note
     player.currentNoteIndex++;
+
+    // Check if the melody has finished
     if (player.currentNoteIndex >= player.numNotes) {
-      player.currentNoteIndex = 0; // Loop from the beginning
+      player.isFinished = true;
+      ledcWriteTone(player.ledcChannel, 0); // Turn off buzzer
+      return;
     }
-    
-    // Fetch the new current note AFTER incrementing the index
+
+    // Fetch the new current note
     currentNote = player.melody[player.currentNoteIndex];
-    player.noteStartTime = currentTime;
 
     // Start playing the new note
     if (currentNote.freq > 0) {
@@ -1206,7 +1236,7 @@ void updatePlayer(Player& player) {
       ledcWriteTone(player.ledcChannel, currentNote.freq);
       ledcWrite(player.ledcChannel, dutyCycle);
     } else {
-      // Pause
+      // It's a pause, so turn off the tone
       ledcWriteTone(player.ledcChannel, 0);
     }
   }

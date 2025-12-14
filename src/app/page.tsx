@@ -60,8 +60,8 @@ export default function Home() {
 
   // Options for duet generator
   const [duetOptions, setDuetOptions] = useState<[CodeGenerationOptions, CodeGenerationOptions]>([
-      { ...codeOptions, gpioPin: 12 },
-      { ...codeOptions, gpioPin: 13 }
+      { ...codeOptions, gpioPin: 25 },
+      { ...codeOptions, gpioPin: 26 }
   ]);
 
 
