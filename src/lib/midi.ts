@@ -1,4 +1,5 @@
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1180,21 +1181,17 @@ void loop() {
 }
 
 void updatePlayer(Player& player) {
-  if (player.currentNoteIndex >= player.numNotes) {
-    // End of melody, reset for next loop
-    player.currentNoteIndex = 0;
-    player.noteStartTime = millis();
-  }
-
   unsigned long currentTime = millis();
   NoteDef currentNote = player.melody[player.currentNoteIndex];
-  
+
   if (currentTime - player.noteStartTime >= currentNote.duration) {
     // Time for the next note
     player.currentNoteIndex++;
     if (player.currentNoteIndex >= player.numNotes) {
       player.currentNoteIndex = 0; // Loop from the beginning
     }
+    
+    // Fetch the new current note AFTER incrementing the index
     currentNote = player.melody[player.currentNoteIndex];
     player.noteStartTime = currentTime;
 
@@ -1245,3 +1242,6 @@ ${mainIno.substring(mainIno.indexOf("// =================== PLAYER 1 CONFIG ====
     melody2Array: `${melody2ArrayString}\n${numNotes2String}`
   };
 }
+
+
+    
