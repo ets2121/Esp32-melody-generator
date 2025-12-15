@@ -6,6 +6,7 @@
 
 
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -506,6 +507,8 @@ ${noteDefStruct}
 
 ${melodyArrayString}
 ${numNotesString}
+
+void playNote(NoteDef note);
 
 void setup() {
   Serial.begin(115200);
@@ -1084,6 +1087,28 @@ export function generateEsp32DuetCode(
   int velocity;
 };`;
 
+const playerStruct = `// Player State Machine
+struct Player {
+  const int buzzerPin;
+  const int ledPin;
+  const int buzzerLedcChannel;
+  const int ledLedcChannel;
+  const int maxDutyCycle;
+  const bool useDynamics;
+  const int ledMinFreq;
+  const int ledMaxFreq;
+  const int ledMinBrightness;
+  const int ledMaxBrightness;
+
+  const NoteDef* melody;
+  const int numNotes;
+
+  int currentNoteIndex;
+  unsigned long noteStartTime;
+  bool isFinished;
+};
+`;
+
 const headerFile = `/*
  * MidiMelody - Duet Melody Header File
  * Track 1: ${track1.name || `Track ${track1.channel}`}
@@ -1100,6 +1125,8 @@ const headerFile = `/*
 #endif
 
 ${noteDefStruct}
+
+${playerStruct}
 
 // Melody for Player 1
 ${melody1ArrayString}
@@ -1124,29 +1151,9 @@ const mainIno = `/*
 #include "Arduino.h"
 #include "melody.h"
 
-// Player State Machine
-struct Player {
-  const int buzzerPin;
-  const int ledPin;
-  const int buzzerLedcChannel;
-  const int ledLedcChannel;
-  const int maxDutyCycle;
-  const bool useDynamics;
-  const int ledMinFreq;
-  const int ledMaxFreq;
-  const int ledMinBrightness;
-  const int ledMaxBrightness;
-
-  const NoteDef* melody;
-  const int numNotes;
-
-  int currentNoteIndex;
-  unsigned long noteStartTime;
-  bool isFinished;
-};
 
 // Forward declarations
-void updatePlayer(struct Player& player);
+void updatePlayer(Player& player);
 void resetPlayers();
 
 // =================== PLAYER 1 CONFIG ===================
@@ -1287,8 +1294,9 @@ const fullIno = `/*
  */
 #include "Arduino.h"
 
-// --- Note Definition ---
+// --- Note & Player Definitions ---
 ${noteDefStruct}
+${playerStruct}
 
 // --- Melody Data ---
 // Melody for Player 1
@@ -1299,7 +1307,7 @@ ${numNotes1String}
 ${melody2ArrayString}
 ${numNotes2String}
 
-${mainIno.substring(mainIno.indexOf("// Player State Machine"))}
+${mainIno.substring(mainIno.indexOf("// Forward declarations"))}
 `;
 
 
