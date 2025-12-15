@@ -1,4 +1,5 @@
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1073,13 +1074,29 @@ export function generateEsp32DuetCode(
   const numNotes1String = `const int numNotes1 = sizeof(melody1) / sizeof(melody1[0]);`;
   const numNotes2String = `const int numNotes2 = sizeof(melody2) / sizeof(melody2[0]);`;
   
-  const noteDefStruct = `struct NoteDef {
+  const headerFile = `/*
+ * MidiMelody - Duet Melody Header File
+ * Track 1: ${track1.name || `Track ${track1.channel}`}
+ * Track 2: ${track2.name || `Track ${track2.channel}`}
+ */
+
+#ifndef MELODY_H
+#define MELODY_H
+
+#if ARDUINO >= 100
+  #include "Arduino.h"
+#else
+  #include "WProgram.h"
+#endif
+
+// --- Note & Player Definitions ---
+struct NoteDef {
   int freq;
   int duration;
   int velocity;
-};`;
+};
 
-const playerStruct = `// Player State Machine
+// Player State Machine
 struct Player {
   const int buzzerPin;
   const int ledPin;
@@ -1099,26 +1116,7 @@ struct Player {
   unsigned long noteStartTime;
   bool isFinished;
 };
-`;
 
-const headerFile = `/*
- * MidiMelody - Duet Melody Header File
- * Track 1: ${track1.name || `Track ${track1.channel}`}
- * Track 2: ${track2.name || `Track ${track2.channel}`}
- */
-
-#ifndef MELODY_H
-#define MELODY_H
-
-#if ARDUINO >= 100
-  #include "Arduino.h"
-#else
-  #include "WProgram.h"
-#endif
-
-${noteDefStruct}
-
-${playerStruct}
 
 // Melody for Player 1
 ${melody1ArrayString}
@@ -1216,9 +1214,6 @@ void loop() {
     delay(3000);
     resetPlayers();
   }
-  
-  // A small delay to prevent the loop from running too fast.
-  delay(1); 
 }
 
 void resetPlayers() {
@@ -1229,10 +1224,6 @@ void resetPlayers() {
   player2.currentNoteIndex = 0;
   player2.isFinished = (player2.numNotes == 0);
   player2.noteStartTime = millis();
-  
-  // Start the first note for both players immediately
-  updatePlayer(player1);
-  updatePlayer(player2);
 }
 
 void updatePlayer(Player& player) {
@@ -1241,9 +1232,8 @@ void updatePlayer(Player& player) {
   }
   
   unsigned long currentTime = millis();
-  NoteDef currentNote = player.melody[player.currentNoteIndex];
   
-  if (currentTime - player.noteStartTime >= currentNote.duration) {
+  if (currentTime - player.noteStartTime >= player.melody[player.currentNoteIndex].duration) {
     player.currentNoteIndex++;
 
     if (player.currentNoteIndex >= player.numNotes) {
@@ -1254,27 +1244,39 @@ void updatePlayer(Player& player) {
     }
     
     player.noteStartTime = currentTime;
-    currentNote = player.melody[player.currentNoteIndex]; // Get the new current note
+    NoteDef currentNote = player.melody[player.currentNoteIndex]; // Get the new current note
 
+    // ======================= LED UPDATE WITH MORE VISIBLE CHANGES =======================
     if (currentNote.freq > 0) {
-      // Calculate buzzer duty cycle based on velocity
-      int buzzerDutyCycle;
-      if (player.useDynamics) {
-        buzzerDutyCycle = map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle);
-      } else {
-        buzzerDutyCycle = player.maxDutyCycle;
-      }
-      ledcWriteTone(player.buzzerLedcChannel, currentNote.freq);
-      ledcWrite(player.buzzerLedcChannel, buzzerDutyCycle);
+        // -------------------- BUZZER --------------------
+        int buzzerDutyCycle;
+        if (player.useDynamics) {
+            buzzerDutyCycle = map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle);
+        } else {
+            buzzerDutyCycle = player.maxDutyCycle;
+        }
+        ledcWriteTone(player.buzzerLedcChannel, currentNote.freq);
+        ledcWrite(player.buzzerLedcChannel, buzzerDutyCycle);
 
-      // Calculate LED duty cycle based on frequency (pitch)
-      int ledDutyCycle = map(currentNote.freq, player.ledMinFreq, player.ledMaxFreq, player.ledMinBrightness, player.ledMaxBrightness);
-      ledcWrite(player.ledLedcChannel, constrain(ledDutyCycle, 0, 255));
+        // -------------------- LED --------------------
+        // 1️⃣ Normalize frequency
+        float normFreq = (float)(currentNote.freq - player.ledMinFreq) /
+                        (player.ledMaxFreq - player.ledMinFreq);
 
+        // 2️⃣ Exponential brightness curve (human eye perceives non-linear)
+        float brightnessCurve = pow(normFreq, 2.8); // adjust 2.0–3.5 for stronger effect
+
+        // 3️⃣ Optional: step quantization for big jumps
+        int steps = 6; // fewer steps = bigger jumps per note
+        int stepValue = map(brightnessCurve * 1000, 0, 1000, 0, steps - 1);
+        int ledDutyCycle = map(stepValue, 0, steps - 1, 40, 255); // map to visible brightness
+
+        // 4️⃣ Write to LED channel
+        ledcWrite(player.ledLedcChannel, constrain(ledDutyCycle, 0, 255));
     } else {
-      // It's a pause, so turn everything off
-      ledcWriteTone(player.buzzerLedcChannel, 0);
-      ledcWrite(player.ledLedcChannel, 0);
+        // Pause - turn off everything
+        ledcWriteTone(player.buzzerLedcChannel, 0);
+        ledcWrite(player.ledLedcChannel, 0);
     }
   }
 }
@@ -1286,8 +1288,33 @@ const fullIno = `/*
 #include "Arduino.h"
 
 // --- Note & Player Definitions ---
-${noteDefStruct}
-${playerStruct}
+struct NoteDef {
+  int freq;
+  int duration;
+  int velocity;
+};
+
+// Player State Machine
+struct Player {
+  const int buzzerPin;
+  const int ledPin;
+  const int buzzerLedcChannel;
+  const int ledLedcChannel;
+  const int maxDutyCycle;
+  const bool useDynamics;
+  const int ledMinFreq;
+  const int ledMaxFreq;
+  const int ledMinBrightness;
+  const int ledMaxBrightness;
+
+  const NoteDef* melody;
+  const int numNotes;
+
+  int currentNoteIndex;
+  unsigned long noteStartTime;
+  bool isFinished;
+};
+
 
 // --- Melody Data ---
 // Melody for Player 1
