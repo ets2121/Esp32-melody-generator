@@ -2,6 +2,7 @@
 
 
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1120,21 +1121,34 @@ const mainIno = `/*
 #include "Arduino.h"
 #include "melody.h"
 
+void updatePlayer(struct Player& player);
+void resetPlayers();
+
 // =================== PLAYER 1 CONFIG ===================
 const int BUZZER_PIN_1 = ${options1.gpioPin};
 const int LED_PIN_1 = ${options1.ledPin};
 const int LEDC_CHANNEL_1_BUZZER = 2;
-const int LEDC_CHANNEL_1_LED = 4; // Separate channel for LED
+const int LEDC_CHANNEL_1_LED = 4;
 const int MAX_DUTY_CYCLE_1 = ${options1.maxDutyCycle};
 const bool USE_DYNAMICS_1 = ${options1.useDynamics};
+const int LED_MIN_FREQ_1 = ${options1.ledMinFreq};
+const int LED_MAX_FREQ_1 = ${options1.ledMaxFreq};
+const int LED_MIN_BRIGHTNESS_1 = ${options1.ledMinBrightness};
+const int LED_MAX_BRIGHTNESS_1 = ${options1.ledMaxBrightness};
+
 
 // =================== PLAYER 2 CONFIG ===================
 const int BUZZER_PIN_2 = ${options2.gpioPin};
 const int LED_PIN_2 = ${options2.ledPin};
 const int LEDC_CHANNEL_2_BUZZER = 9;
-const int LEDC_CHANNEL_2_LED = 5; // Separate channel for LED
+const int LEDC_CHANNEL_2_LED = 5;
 const int MAX_DUTY_CYCLE_2 = ${options2.maxDutyCycle};
 const bool USE_DYNAMICS_2 = ${options2.useDynamics};
+const int LED_MIN_FREQ_2 = ${options2.ledMinFreq};
+const int LED_MAX_FREQ_2 = ${options2.ledMaxFreq};
+const int LED_MIN_BRIGHTNESS_2 = ${options2.ledMinBrightness};
+const int LED_MAX_BRIGHTNESS_2 = ${options2.ledMaxBrightness};
+
 
 // Player State Machine
 struct Player {
@@ -1144,6 +1158,10 @@ struct Player {
   const int ledLedcChannel;
   const int maxDutyCycle;
   const bool useDynamics;
+  const int ledMinFreq;
+  const int ledMaxFreq;
+  const int ledMinBrightness;
+  const int ledMaxBrightness;
 
   const NoteDef* melody;
   const int numNotes;
@@ -1155,16 +1173,16 @@ struct Player {
 
 Player player1 = {
   BUZZER_PIN_1, LED_PIN_1, LEDC_CHANNEL_1_BUZZER, LEDC_CHANNEL_1_LED, MAX_DUTY_CYCLE_1, USE_DYNAMICS_1,
+  LED_MIN_FREQ_1, LED_MAX_FREQ_1, LED_MIN_BRIGHTNESS_1, LED_MAX_BRIGHTNESS_1,
   melody1, numNotes1, 0, 0, false
 };
 
 Player player2 = {
   BUZZER_PIN_2, LED_PIN_2, LEDC_CHANNEL_2_BUZZER, LEDC_CHANNEL_2_LED, MAX_DUTY_CYCLE_2, USE_DYNAMICS_2,
+  LED_MIN_FREQ_2, LED_MAX_FREQ_2, LED_MIN_BRIGHTNESS_2, LED_MAX_BRIGHTNESS_2,
   melody2, numNotes2, 0, 0, false
 };
 
-void updatePlayer(Player& player);
-void resetPlayers();
 
 void setup() {
   Serial.begin(115200);
@@ -1209,6 +1227,10 @@ void resetPlayers() {
   player2.currentNoteIndex = 0;
   player2.isFinished = (player2.numNotes == 0);
   player2.noteStartTime = millis();
+  
+  // Start the first note for both players immediately
+  updatePlayer(player1);
+  updatePlayer(player2);
 }
 
 void updatePlayer(Player& player) {
@@ -1218,7 +1240,7 @@ void updatePlayer(Player& player) {
   
   unsigned long currentTime = millis();
   NoteDef currentNote = player.melody[player.currentNoteIndex];
-
+  
   if (currentTime - player.noteStartTime >= currentNote.duration) {
     player.currentNoteIndex++;
 
@@ -1244,9 +1266,7 @@ void updatePlayer(Player& player) {
       ledcWrite(player.buzzerLedcChannel, buzzerDutyCycle);
 
       // Calculate LED duty cycle based on frequency (pitch)
-      // Map frequency range (e.g., C2: ~65Hz to C6: ~1047Hz) to PWM range (0-255)
-      // Clamping to a reasonable min/max frequency for better visual dynamics
-      int ledDutyCycle = map(currentNote.freq, 60, 1100, 30, 255);
+      int ledDutyCycle = map(currentNote.freq, player.ledMinFreq, player.ledMaxFreq, player.ledMinBrightness, player.ledMaxBrightness);
       ledcWrite(player.ledLedcChannel, constrain(ledDutyCycle, 0, 255));
 
     } else {
@@ -1275,7 +1295,7 @@ ${numNotes1String}
 ${melody2ArrayString}
 ${numNotes2String}
 
-${mainIno.substring(mainIno.indexOf("// =================== PLAYER 1 CONFIG ==================="))}
+${mainIno.substring(mainIno.indexOf("void updatePlayer(struct Player& player);"))}
 `;
 
 

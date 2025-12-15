@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Download, Copy, SlidersHorizontal, Users } from "lucide-react";
+import { Download, Copy, SlidersHorizontal, Users, Lightbulb } from "lucide-react";
 import type { MidiData, CodeGenerationOptions, DuetCodeParts, Track } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Separator } from "./ui/separator";
 
 interface DuetCodeGeneratorProps {
   midiData: MidiData;
@@ -114,58 +115,111 @@ export default function DuetCodeGenerator({
   const track1Name = midiData.tracks[selectedTrackIndices[0]]?.name || `Track ${selectedTrackIndices[0] + 1}`;
   const track2Name = midiData.tracks[selectedTrackIndices[1]]?.name || `Track ${selectedTrackIndices[1] + 1}`;
 
-  const renderOptionsUI = (playerIndex: 0 | 1, trackName: string) => {
+  const renderOptionsUI = (playerIndex: 0 | 1) => {
     const currentOpts = options[playerIndex];
     
     return (
-      <div className="space-y-4 pl-2">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor={`gpioPin-${playerIndex}`}>Buzzer GPIO Pin</Label>
-            <Input
-              id={`gpioPin-${playerIndex}`}
-              type="number"
-              value={currentOpts.gpioPin}
-              onChange={(e) => handleOptionChange(playerIndex, { gpioPin: parseInt(e.target.value, 10) || 0 })}
-              className="w-24"
-            />
-          </div>
-           <div className="space-y-1.5">
-            <Label htmlFor={`ledPin-${playerIndex}`}>LED GPIO Pin</Label>
-            <Input
-              id={`ledPin-${playerIndex}`}
-              type="number"
-              value={currentOpts.ledPin}
-              onChange={(e) => handleOptionChange(playerIndex, { ledPin: parseInt(e.target.value, 10) || 0 })}
-              className="w-24"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Max Duty Cycle</Label>
-            <Select
-              value={currentOpts.maxDutyCycle.toString()}
-              onValueChange={(val) => handleOptionChange(playerIndex, { maxDutyCycle: parseInt(val, 10) })}
-            >
-              <SelectTrigger className="w-[120px]">
-                <SelectValue placeholder="Duty Cycle" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="32">32 (Quiet)</SelectItem>
-                <SelectItem value="64">64</SelectItem>
-                <SelectItem value="128">128 (Default)</SelectItem>
-                <SelectItem value="192">192</SelectItem>
-                <SelectItem value="255">255 (Loudest)</SelectItem>
-              </SelectContent>
-            </Select>
+      <div className="space-y-6">
+        <div>
+          <h4 className="font-medium mb-3">Buzzer Options</h4>
+          <div className="space-y-4 pl-4 border-l">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor={`gpioPin-${playerIndex}`}>Buzzer GPIO Pin</Label>
+                <Input
+                  id={`gpioPin-${playerIndex}`}
+                  type="number"
+                  value={currentOpts.gpioPin}
+                  onChange={(e) => handleOptionChange(playerIndex, { gpioPin: parseInt(e.target.value, 10) || 0 })}
+                  className="w-24"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Max Duty Cycle</Label>
+                <Select
+                  value={currentOpts.maxDutyCycle?.toString()}
+                  onValueChange={(val) => handleOptionChange(playerIndex, { maxDutyCycle: parseInt(val, 10) })}
+                >
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue placeholder="Duty Cycle" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="32">32 (Quiet)</SelectItem>
+                    <SelectItem value="64">64</SelectItem>
+                    <SelectItem value="128">128 (Default)</SelectItem>
+                    <SelectItem value="192">192</SelectItem>
+                    <SelectItem value="255">255 (Loudest)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2 pt-2">
+              <Switch 
+                id={`dynamics-${playerIndex}`} 
+                checked={currentOpts.useDynamics} 
+                onCheckedChange={(checked) => handleOptionChange(playerIndex, { useDynamics: checked })} 
+              />
+              <Label htmlFor={`dynamics-${playerIndex}`}>Note Dynamics (Velocity)</Label>
+            </div>
           </div>
         </div>
-        <div className="flex items-center space-x-2 pt-2">
-          <Switch 
-            id={`dynamics-${playerIndex}`} 
-            checked={currentOpts.useDynamics} 
-            onCheckedChange={(checked) => handleOptionChange(playerIndex, { useDynamics: checked })} 
-          />
-          <Label htmlFor={`dynamics-${playerIndex}`}>Note Dynamics (Velocity)</Label>
+
+        <div>
+            <h4 className="font-medium mb-3 flex items-center"><Lightbulb className="mr-2 h-4 w-4 text-yellow-400"/>LED Spectrum Options</h4>
+            <div className="space-y-4 pl-4 border-l">
+                <div className="space-y-1.5">
+                    <Label htmlFor={`ledPin-${playerIndex}`}>LED GPIO Pin</Label>
+                    <Input
+                    id={`ledPin-${playerIndex}`}
+                    type="number"
+                    value={currentOpts.ledPin}
+                    onChange={(e) => handleOptionChange(playerIndex, { ledPin: parseInt(e.target.value, 10) || 0 })}
+                    className="w-24"
+                    />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                        <Label htmlFor={`ledMinFreq-${playerIndex}`}>Min Freq (Hz)</Label>
+                        <Input
+                            id={`ledMinFreq-${playerIndex}`}
+                            type="number"
+                            value={currentOpts.ledMinFreq}
+                            onChange={(e) => handleOptionChange(playerIndex, { ledMinFreq: parseInt(e.target.value, 10) || 0 })}
+                            className="w-24"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor={`ledMaxFreq-${playerIndex}`}>Max Freq (Hz)</Label>
+                        <Input
+                            id={`ledMaxFreq-${playerIndex}`}
+                            type="number"
+                            value={currentOpts.ledMaxFreq}
+                            onChange={(e) => handleOptionChange(playerIndex, { ledMaxFreq: parseInt(e.target.value, 10) || 0 })}
+                            className="w-24"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor={`ledMinBrightness-${playerIndex}`}>Min Brightness</Label>
+                        <Input
+                            id={`ledMinBrightness-${playerIndex}`}
+                            type="number"
+                            value={currentOpts.ledMinBrightness}
+                            onChange={(e) => handleOptionChange(playerIndex, { ledMinBrightness: parseInt(e.target.value, 10) || 0 })}
+                            className="w-24"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor={`ledMaxBrightness-${playerIndex}`}>Max Brightness</Label>
+                        <Input
+                            id={`ledMaxBrightness-${playerIndex}`}
+                            type="number"
+                            value={currentOpts.ledMaxBrightness}
+                            onChange={(e) => handleOptionChange(playerIndex, { ledMaxBrightness: parseInt(e.target.value, 10) || 0 })}
+                            className="w-24"
+                        />
+                    </div>
+                </div>
+            </div>
         </div>
       </div>
     );
@@ -175,26 +229,51 @@ export default function DuetCodeGenerator({
     <Card className="flex-grow w-full max-w-4xl mx-auto">
       <CardHeader>
         <CardTitle className="flex items-center"><Users className="mr-2"/>Duet Code Generator</CardTitle>
-        <CardDescription>Get the non-blocking code for two simultaneous melodies.</CardDescription>
+        <CardDescription>Get the non-blocking code for two simultaneous melodies with synchronized LEDs.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="space-y-6">
-            <h4 className="font-medium mb-3 flex items-center">
-              <SlidersHorizontal className="mr-2 h-4 w-4" />
-              Buzzer & Code Options
-            </h4>
+            <div className="space-y-2">
+                <h4 className="font-medium flex items-center">
+                <SlidersHorizontal className="mr-2 h-4 w-4" />
+                Player &amp; Code Options
+                </h4>
+                <div className="space-y-1.5 pl-2">
+                    <Label>Tempo Multiplier (Both Players)</Label>
+                    <Select
+                        value={options[0].tempoMultiplier?.toString()}
+                        onValueChange={(val) => {
+                            const tempo = parseFloat(val);
+                            handleOptionChange(0, { tempoMultiplier: tempo });
+                            handleOptionChange(1, { tempoMultiplier: tempo });
+                        }}
+                    >
+                        <SelectTrigger className="w-[140px]">
+                            <SelectValue placeholder="Tempo" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="0.5">0.5x</SelectItem>
+                            <SelectItem value="0.75">0.75x</SelectItem>
+                            <SelectItem value="1">1.0x (Normal)</SelectItem>
+                            <SelectItem value="1.25">1.25x</SelectItem>
+                            <SelectItem value="1.5">1.5x</SelectItem>
+                            <SelectItem value="2">2.0x</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
 
-            <Accordion type="multiple" defaultValue={['item-1', 'item-2']} className="w-full">
+            <Accordion type="multiple" defaultValue={['item-1']} className="w-full">
               <AccordionItem value="item-1">
                 <AccordionTrigger>Player 1 ({track1Name})</AccordionTrigger>
                 <AccordionContent>
-                  {renderOptionsUI(0, track1Name)}
+                  {renderOptionsUI(0)}
                 </AccordionContent>
               </AccordionItem>
               <AccordionItem value="item-2">
                 <AccordionTrigger>Player 2 ({track2Name})</AccordionTrigger>
                 <AccordionContent>
-                  {renderOptionsUI(1, track2Name)}
+                  {renderOptionsUI(1)}
                 </AccordionContent>
               </AccordionItem>
             </Accordion>

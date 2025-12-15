@@ -36,6 +36,10 @@ export interface CodeGenerationOptions {
   wifiPassword?: string;
   gpioPin?: number;
   ledPin?: number;
+  ledMinFreq?: number;
+  ledMaxFreq?: number;
+  ledMinBrightness?: number;
+  ledMaxBrightness?: number;
 }
 
 export interface AdvancedCodeParts {

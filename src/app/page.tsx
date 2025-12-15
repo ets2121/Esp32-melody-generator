@@ -60,8 +60,24 @@ export default function Home() {
 
   // Options for duet generator
   const [duetOptions, setDuetOptions] = useState<[CodeGenerationOptions, CodeGenerationOptions]>([
-      { ...codeOptions, gpioPin: 25, ledPin: 32 },
-      { ...codeOptions, gpioPin: 26, ledPin: 33 }
+    {
+      ...codeOptions,
+      gpioPin: 25,
+      ledPin: 32,
+      ledMinFreq: 60,
+      ledMaxFreq: 1100,
+      ledMinBrightness: 20,
+      ledMaxBrightness: 255,
+    },
+    {
+      ...codeOptions,
+      gpioPin: 26,
+      ledPin: 33,
+      ledMinFreq: 60,
+      ledMaxFreq: 1100,
+      ledMinBrightness: 20,
+      ledMaxBrightness: 255,
+    },
   ]);
 
 
