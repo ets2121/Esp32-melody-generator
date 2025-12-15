@@ -1,12 +1,4 @@
 
-
-
-
-
-
-
-
-
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1150,7 +1142,6 @@ const mainIno = `/*
  */
 #include "Arduino.h"
 #include "melody.h"
-
 
 // Forward declarations
 void updatePlayer(Player& player);
