@@ -5,6 +5,7 @@
 
 
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -619,7 +620,7 @@ const char index_html[] PROGMEM = R"rawliteral(
                 <input type="number" id="gpioPin">
                 <label for="tempoMultiplier">Tempo Multiplier</label>
                 <select id="tempoMultiplier">
-                    <option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1.0x (Normal)</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option>
+                    <option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1.0x (Normal)</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2.0">2.0x</option>
                 </select>
                 <label for="maxDutyCycle">Max Duty Cycle (Volume)</label>
                 <select id="maxDutyCycle">
@@ -1123,6 +1124,27 @@ const mainIno = `/*
 #include "Arduino.h"
 #include "melody.h"
 
+// Player State Machine
+struct Player {
+  const int buzzerPin;
+  const int ledPin;
+  const int buzzerLedcChannel;
+  const int ledLedcChannel;
+  const int maxDutyCycle;
+  const bool useDynamics;
+  const int ledMinFreq;
+  const int ledMaxFreq;
+  const int ledMinBrightness;
+  const int ledMaxBrightness;
+
+  const NoteDef* melody;
+  const int numNotes;
+
+  int currentNoteIndex;
+  unsigned long noteStartTime;
+  bool isFinished;
+};
+
 // Forward declarations
 void updatePlayer(struct Player& player);
 void resetPlayers();
@@ -1152,27 +1174,6 @@ const int LED_MAX_FREQ_2 = ${options2.ledMaxFreq};
 const int LED_MIN_BRIGHTNESS_2 = ${options2.ledMinBrightness};
 const int LED_MAX_BRIGHTNESS_2 = ${options2.ledMaxBrightness};
 
-
-// Player State Machine
-struct Player {
-  const int buzzerPin;
-  const int ledPin;
-  const int buzzerLedcChannel;
-  const int ledLedcChannel;
-  const int maxDutyCycle;
-  const bool useDynamics;
-  const int ledMinFreq;
-  const int ledMaxFreq;
-  const int ledMinBrightness;
-  const int ledMaxBrightness;
-
-  const NoteDef* melody;
-  const int numNotes;
-
-  int currentNoteIndex;
-  unsigned long noteStartTime;
-  bool isFinished;
-};
 
 Player player1 = {
   BUZZER_PIN_1, LED_PIN_1, LEDC_CHANNEL_1_BUZZER, LEDC_CHANNEL_1_LED, MAX_DUTY_CYCLE_1, USE_DYNAMICS_1,
@@ -1298,7 +1299,7 @@ ${numNotes1String}
 ${melody2ArrayString}
 ${numNotes2String}
 
-${mainIno.substring(mainIno.indexOf("// Forward declarations"))}
+${mainIno.substring(mainIno.indexOf("// Player State Machine"))}
 `;
 
 
