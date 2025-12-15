@@ -4,6 +4,7 @@
 
 
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1122,6 +1123,7 @@ const mainIno = `/*
 #include "Arduino.h"
 #include "melody.h"
 
+// Forward declarations
 void updatePlayer(struct Player& player);
 void resetPlayers();
 
@@ -1296,7 +1298,7 @@ ${numNotes1String}
 ${melody2ArrayString}
 ${numNotes2String}
 
-${mainIno.substring(mainIno.indexOf("void updatePlayer(struct Player& player);"))}
+${mainIno.substring(mainIno.indexOf("// Forward declarations"))}
 `;
 
 
