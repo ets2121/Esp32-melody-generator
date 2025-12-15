@@ -130,6 +130,16 @@ export default function DuetCodeGenerator({
               className="w-24"
             />
           </div>
+           <div className="space-y-1.5">
+            <Label htmlFor={`ledPin-${playerIndex}`}>LED GPIO Pin</Label>
+            <Input
+              id={`ledPin-${playerIndex}`}
+              type="number"
+              value={currentOpts.ledPin}
+              onChange={(e) => handleOptionChange(playerIndex, { ledPin: parseInt(e.target.value, 10) || 0 })}
+              className="w-24"
+            />
+          </div>
           <div className="space-y-1.5">
             <Label>Max Duty Cycle</Label>
             <Select
@@ -176,13 +186,13 @@ export default function DuetCodeGenerator({
 
             <Accordion type="multiple" defaultValue={['item-1', 'item-2']} className="w-full">
               <AccordionItem value="item-1">
-                <AccordionTrigger>Buzzer 1 ({track1Name})</AccordionTrigger>
+                <AccordionTrigger>Player 1 ({track1Name})</AccordionTrigger>
                 <AccordionContent>
                   {renderOptionsUI(0, track1Name)}
                 </AccordionContent>
               </AccordionItem>
               <AccordionItem value="item-2">
-                <AccordionTrigger>Buzzer 2 ({track2Name})</AccordionTrigger>
+                <AccordionTrigger>Player 2 ({track2Name})</AccordionTrigger>
                 <AccordionContent>
                   {renderOptionsUI(1, track2Name)}
                 </AccordionContent>

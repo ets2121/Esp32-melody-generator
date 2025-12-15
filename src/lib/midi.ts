@@ -1,5 +1,6 @@
 
 
+
 import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
 
 // Heuristic to find the melody track
@@ -1119,12 +1120,14 @@ const mainIno = `/*
 
 // =================== PLAYER 1 CONFIG ===================
 const int BUZZER_PIN_1 = ${options1.gpioPin};
+const int LED_PIN_1 = ${options1.ledPin};
 const int LEDC_CHANNEL_1 = 2; // Using channel 2
 const int MAX_DUTY_CYCLE_1 = ${options1.maxDutyCycle};
 const bool USE_DYNAMICS_1 = ${options1.useDynamics};
 
 // =================== PLAYER 2 CONFIG ===================
 const int BUZZER_PIN_2 = ${options2.gpioPin};
+const int LED_PIN_2 = ${options2.ledPin};
 const int LEDC_CHANNEL_2 = 9; // Using channel 9
 const int MAX_DUTY_CYCLE_2 = ${options2.maxDutyCycle};
 const bool USE_DYNAMICS_2 = ${options2.useDynamics};
@@ -1132,6 +1135,7 @@ const bool USE_DYNAMICS_2 = ${options2.useDynamics};
 // Player State Machine
 struct Player {
   const int buzzerPin;
+  const int ledPin;
   const int ledcChannel;
   const int maxDutyCycle;
   const bool useDynamics;
@@ -1145,12 +1149,12 @@ struct Player {
 };
 
 Player player1 = {
-  BUZZER_PIN_1, LEDC_CHANNEL_1, MAX_DUTY_CYCLE_1, USE_DYNAMICS_1,
+  BUZZER_PIN_1, LED_PIN_1, LEDC_CHANNEL_1, MAX_DUTY_CYCLE_1, USE_DYNAMICS_1,
   melody1, numNotes1, 0, 0, false
 };
 
 Player player2 = {
-  BUZZER_PIN_2, LEDC_CHANNEL_2, MAX_DUTY_CYCLE_2, USE_DYNAMICS_2,
+  BUZZER_PIN_2, LED_PIN_2, LEDC_CHANNEL_2, MAX_DUTY_CYCLE_2, USE_DYNAMICS_2,
   melody2, numNotes2, 0, 0, false
 };
 
@@ -1161,10 +1165,12 @@ void setup() {
   Serial.begin(115200);
 
   // Setup Player 1
+  pinMode(player1.ledPin, OUTPUT);
   ledcSetup(player1.ledcChannel, 5000, 8);
   ledcAttachPin(player1.buzzerPin, player1.ledcChannel);
 
   // Setup Player 2
+  pinMode(player2.ledPin, OUTPUT);
   ledcSetup(player2.ledcChannel, 5000, 8);
   ledcAttachPin(player2.buzzerPin, player2.ledcChannel);
 
@@ -1173,12 +1179,8 @@ void setup() {
 }
 
 void loop() {
-  if (!player1.isFinished) {
-    updatePlayer(player1);
-  }
-  if (!player2.isFinished) {
-    updatePlayer(player2);
-  }
+  updatePlayer(player1);
+  updatePlayer(player2);
 
   // If both players have finished their melodies, wait and then reset them
   if (player1.isFinished && player2.isFinished) {
@@ -1212,21 +1214,22 @@ void updatePlayer(Player& player) {
 
   // Check if the duration of the current note has passed
   if (currentTime - player.noteStartTime >= currentNote.duration) {
-    player.noteStartTime = currentTime; // Start time of the next note
     player.currentNoteIndex++;
 
     // Check if the melody has finished
     if (player.currentNoteIndex >= player.numNotes) {
       player.isFinished = true;
       ledcWriteTone(player.ledcChannel, 0); // Turn off buzzer
+      digitalWrite(player.ledPin, LOW); // Turn off LED
       return;
     }
-
-    // Fetch the new current note
+    
+    player.noteStartTime = currentTime; // Start time of the next note
     currentNote = player.melody[player.currentNoteIndex];
 
     // Start playing the new note
     if (currentNote.freq > 0) {
+      digitalWrite(player.ledPin, HIGH); // Turn on LED
       int dutyCycle;
       if (player.useDynamics) {
         dutyCycle = map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle);
@@ -1236,7 +1239,8 @@ void updatePlayer(Player& player) {
       ledcWriteTone(player.ledcChannel, currentNote.freq);
       ledcWrite(player.ledcChannel, dutyCycle);
     } else {
-      // It's a pause, so turn off the tone
+      // It's a pause, so turn off the tone and LED
+      digitalWrite(player.ledPin, LOW);
       ledcWriteTone(player.ledcChannel, 0);
     }
   }

@@ -35,6 +35,7 @@ export interface CodeGenerationOptions {
   wifiSsid?: string;
   wifiPassword?: string;
   gpioPin?: number;
+  ledPin?: number;
 }
 
 export interface AdvancedCodeParts {
