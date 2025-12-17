@@ -78,6 +78,7 @@ export default function DuetTrackSelector({
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[40px]"></TableHead>
+                  <TableHead className="w-[50px] text-center">Play</TableHead>
                   <TableHead>Track</TableHead>
                   <TableHead>Instrument</TableHead>
                   <TableHead className="text-right">Notes</TableHead>
@@ -95,6 +96,23 @@ export default function DuetTrackSelector({
                         aria-label={`Select track ${index + 1}`}
                         disabled={selectedTrackIndices.length >= 2 && !selectedTrackIndices.includes(index)}
                       />
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPlay([index], index);
+                        }}
+                        aria-label={`Play track ${track.name || index + 1}`}
+                      >
+                        {playingState.isPlaying && playingState.trackIndex === index ? (
+                          <Square className="h-4 w-4" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
+                      </Button>
                     </TableCell>
                     <TableCell>
                       <label htmlFor={`duet-track-${index}`} className="font-medium cursor-pointer">{track.name || `Track ${index + 1}`}</label>
