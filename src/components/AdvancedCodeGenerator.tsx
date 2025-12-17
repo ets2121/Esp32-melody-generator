@@ -25,6 +25,7 @@ import WebConfigGenerator from "./WebConfigGenerator";
 
 interface AdvancedCodeGeneratorProps {
   midiData: MidiData;
+  originalFileName: string | null;
   selectedTrackIndex: number;
   options: CodeGenerationOptions;
   onOptionChange: (options: CodeGenerationOptions) => void;
@@ -41,6 +42,7 @@ const initialCodeParts: AdvancedCodeParts = {
 
 export default function AdvancedCodeGenerator({ 
   midiData, 
+  originalFileName,
   selectedTrackIndex,
   options,
   onOptionChange,
@@ -55,21 +57,22 @@ export default function AdvancedCodeGenerator({
   useEffect(() => {
     if (midiData && selectedTrackIndex !== null) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
-      const code = generateAdvancedEsp32CodeWithHeader(selectedTrack, gpioPin, options);
+      const code = generateAdvancedEsp32CodeWithHeader(selectedTrack, gpioPin, options, originalFileName);
       setGeneratedCode(code);
     } else {
       setGeneratedCode(initialCodeParts);
     }
-  }, [midiData, selectedTrackIndex, options, gpioPin]);
+  }, [midiData, selectedTrackIndex, options, gpioPin, originalFileName]);
 
   const handleDownload = () => {
     let blob: Blob;
     let filename: string;
+    const prefix = originalFileName?.replace(/[^a-zA-Z0-9]/g, '_') || 'MidiMelody';
 
     switch (activeCodeViewTab) {
       case 'mainIno':
         blob = new Blob([generatedCode.mainIno], { type: "text/plain" });
-        filename = "MidiMelody_Advanced.ino";
+        filename = `${prefix}_Advanced.ino`;
         break;
       case 'headerFile':
         blob = new Blob([generatedCode.headerFile], { type: "text/plain" });
@@ -77,12 +80,12 @@ export default function AdvancedCodeGenerator({
         break;
       case 'melodyArray':
           blob = new Blob([generatedCode.melodyArray], { type: "text/plain" });
-          filename = "melody_array.txt";
+          filename = `${prefix}_melody_array.txt`;
           break;
       case 'fullIno':
       default:
         blob = new Blob([generatedCode.fullIno], { type: "text/plain" });
-        filename = "MidiMelody_Advanced_Full.ino";
+        filename = `${prefix}_Advanced_Full.ino`;
         break;
     }
 
@@ -299,6 +302,7 @@ export default function AdvancedCodeGenerator({
             <TabsContent value="web-configurator" className="mt-4">
                 <WebConfigGenerator
                     midiData={midiData}
+                    originalFileName={originalFileName}
                     selectedTrackIndex={selectedTrackIndex}
                     options={options}
                     onOptionChange={onOptionChange}

@@ -23,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/
 
 interface WebConfigGeneratorProps {
   midiData: MidiData;
+  originalFileName: string | null;
   selectedTrackIndex: number;
   options: CodeGenerationOptions;
   onOptionChange: (options: CodeGenerationOptions) => void;
@@ -32,6 +33,7 @@ interface WebConfigGeneratorProps {
 
 export default function WebConfigGenerator({ 
   midiData, 
+  originalFileName,
   selectedTrackIndex,
   options,
   onOptionChange,
@@ -45,24 +47,26 @@ export default function WebConfigGenerator({
   useEffect(() => {
     if (midiData && selectedTrackIndex !== null && options.wifiSsid) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
-      const code = generateEsp32WebCode(selectedTrack, gpioPin, options);
+      const code = generateEsp32WebCode(selectedTrack, gpioPin, options, originalFileName);
       setGeneratedCode(code);
     } else {
       setGeneratedCode("// Select a track and provide Wi-Fi credentials to generate code.");
     }
-  }, [midiData, selectedTrackIndex, options, gpioPin]);
+  }, [midiData, selectedTrackIndex, options, gpioPin, originalFileName]);
 
   const handleDownload = () => {
+    const prefix = originalFileName?.replace(/[^a-zA-Z0-9]/g, '_') || 'MidiMelody';
+    const filename = `${prefix}_WebConfig.ino`;
     const blob = new Blob([generatedCode], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "MidiMelody_WebConfig.ino";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast({ title: "Success!", description: "Your code has been downloaded." });
+    toast({ title: "Success!", description: `Your code (${filename}) has been downloaded.` });
   };
   
   const handleCopyToClipboard = () => {

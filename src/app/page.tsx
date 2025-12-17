@@ -34,6 +34,7 @@ export default function Home() {
   const { toast } = useToast();
 
   const [midiData, setMidiData] = useState<MidiData | null>(null);
+  const [originalFileName, setOriginalFileName] = useState<string | null>(null);
   // For single track mode
   const [selectedTrackIndex, setSelectedTrackIndex] = useState<number | null>(null);
   // For duet mode
@@ -201,6 +202,7 @@ export default function Home() {
     }
     stopPlayback();
     setMidiData(null);
+    setOriginalFileName(file.name.replace(/\.mid(i)?$/, ''));
     setSelectedTrackIndex(null);
     setSelectedDuetIndices([]);
     startTransition(() => {
@@ -249,6 +251,7 @@ export default function Home() {
                    <div className="animate-in fade-in-50 duration-500 mt-8">
                       <CodeGenerator 
                           midiData={midiData}
+                          originalFileName={originalFileName}
                           selectedTrackIndex={selectedTrackIndex}
                           options={codeOptions}
                           onOptionChange={setCodeOptions}
@@ -279,6 +282,7 @@ export default function Home() {
                  <div className="animate-in fade-in-50 duration-500 mt-8">
                     <DuetCodeGenerator 
                         midiData={midiData}
+                        originalFileName={originalFileName}
                         selectedTrackIndices={selectedDuetIndices}
                         options={duetOptions}
                         onOptionChange={setDuetOptions}
@@ -296,6 +300,7 @@ export default function Home() {
                 <div className="animate-in fade-in-50 duration-500 space-y-8">
                   <AdvancedCodeGenerator 
                     midiData={midiData}
+                    originalFileName={originalFileName}
                     selectedTrackIndex={selectedTrackIndex}
                     options={codeOptions}
                     onOptionChange={setCodeOptions}

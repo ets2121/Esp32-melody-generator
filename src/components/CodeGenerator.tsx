@@ -21,16 +21,18 @@ import {
 
 interface CodeGeneratorProps {
   midiData: MidiData;
+  originalFileName: string | null;
   selectedTrackIndex: number;
   options: CodeGenerationOptions;
   onOptionChange: (options: CodeGenerationOptions) => void;
   gpioPin: number;
   onGpioPinChange: (pin: number) => void;
-  generatorFn: (track: MidiData['tracks'][0], pin: number, options: CodeGenerationOptions) => string;
+  generatorFn: (track: MidiData['tracks'][0], pin: number, options: CodeGenerationOptions, songTitle?: string | null) => string;
 }
 
 export default function CodeGenerator({ 
   midiData, 
+  originalFileName,
   selectedTrackIndex,
   options,
   onOptionChange,
@@ -45,24 +47,26 @@ export default function CodeGenerator({
   useEffect(() => {
     if (midiData && selectedTrackIndex !== null) {
       const selectedTrack = midiData.tracks[selectedTrackIndex];
-      const code = generatorFn(selectedTrack, gpioPin, options);
+      const code = generatorFn(selectedTrack, gpioPin, options, originalFileName);
       setGeneratedCode(code);
     } else {
       setGeneratedCode("// Select a track to generate code.");
     }
-  }, [midiData, selectedTrackIndex, options, gpioPin, generatorFn]);
+  }, [midiData, selectedTrackIndex, options, gpioPin, generatorFn, originalFileName]);
 
   const handleDownload = () => {
+    const prefix = originalFileName?.replace(/[^a-zA-Z0-9]/g, '_') || 'MidiMelody';
+    const filename = `${prefix}.ino`;
     const blob = new Blob([generatedCode], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "MidiMelody.ino";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast({ title: "Success!", description: "Your code has been downloaded." });
+    toast({ title: "Success!", description: `Your code (${filename}) has been downloaded.` });
   };
   
   const handleCopyToClipboard = () => {

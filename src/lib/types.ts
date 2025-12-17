@@ -1,9 +1,11 @@
+
 export interface Note {
   name: string;
   midi: number;
   velocity: number;
   time: number;
   duration: number;
+  ledBeat?: number;
 }
 
 export interface Track {

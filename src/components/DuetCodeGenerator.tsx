@@ -17,10 +17,11 @@ import { Separator } from "./ui/separator";
 
 interface DuetCodeGeneratorProps {
   midiData: MidiData;
+  originalFileName: string | null;
   selectedTrackIndices: number[];
   options: [CodeGenerationOptions, CodeGenerationOptions];
   onOptionChange: (options: [CodeGenerationOptions, CodeGenerationOptions]) => void;
-  generatorFn: (tracks: [Track, Track], options: [CodeGenerationOptions, CodeGenerationOptions]) => DuetCodeParts;
+  generatorFn: (tracks: [Track, Track], options: [CodeGenerationOptions, CodeGenerationOptions], songTitle?: string | null) => DuetCodeParts;
 }
 
 const initialCodeParts: DuetCodeParts = {
@@ -32,7 +33,8 @@ const initialCodeParts: DuetCodeParts = {
 };
 
 export default function DuetCodeGenerator({ 
-  midiData, 
+  midiData,
+  originalFileName, 
   selectedTrackIndices,
   options,
   onOptionChange,
@@ -49,38 +51,39 @@ export default function DuetCodeGenerator({
         midiData.tracks[selectedTrackIndices[0]],
         midiData.tracks[selectedTrackIndices[1]]
       ];
-      const code = generatorFn(tracks, options);
+      const code = generatorFn(tracks, options, originalFileName);
       setGeneratedCode(code);
     } else {
       setGeneratedCode(initialCodeParts);
     }
-  }, [midiData, selectedTrackIndices, options, generatorFn]);
+  }, [midiData, selectedTrackIndices, options, generatorFn, originalFileName]);
 
   const handleDownload = () => {
     let blob: Blob;
     let filename: string;
+    const prefix = originalFileName?.replace(/[^a-zA-Z0-9]/g, '_') || 'MidiDuet';
 
     switch (activeCodeViewTab) {
       case 'mainIno':
         blob = new Blob([generatedCode.mainIno], { type: "text/plain" });
-        filename = "MidiDuet.ino";
+        filename = `${prefix}.ino`;
         break;
       case 'headerFile':
         blob = new Blob([generatedCode.headerFile], { type: "text/plain" });
-        filename = "melody.h";
+        filename = `melody.h`;
         break;
       case 'melody1Array':
           blob = new Blob([generatedCode.melody1Array], { type: "text/plain" });
-          filename = "melody1_array.txt";
+          filename = `${prefix}_melody1_array.txt`;
           break;
       case 'melody2Array':
         blob = new Blob([generatedCode.melody2Array], { type: "text/plain" });
-        filename = "melody2_array.txt";
+        filename = `${prefix}_melody2_array.txt`;
         break;
       case 'fullIno':
       default:
         blob = new Blob([generatedCode.fullIno], { type: "text/plain" });
-        filename = "MidiDuet_Full.ino";
+        filename = `${prefix}_Full.ino`;
         break;
     }
 

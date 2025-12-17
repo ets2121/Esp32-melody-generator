@@ -1,6 +1,6 @@
 
 
-import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts } from "@/lib/types";
+import type { Track, CodeGenerationOptions, AdvancedCodeParts, DuetCodeParts, Note } from "@/lib/types";
 
 // Heuristic to find the melody track
 export function detectMelodyTrack(tracks: Track[]): number {
@@ -63,23 +63,55 @@ function midiNoteToFrequency(midiNote: number): number {
   return 440 * Math.pow(2, (midiNote - 69) / 12);
 }
 
-function getMelodyArrayAsString(track: Track, tempoMultiplier: number): string {
+function preProcessTrackForLedBeat(track: Track): Note[] {
     const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+    if (sortedNotes.length === 0) return [];
+
+    let currentBeat = 128; // Start in the middle of the 8-bit range
+    let lastMidiNote = sortedNotes[0].midi;
+
+    return sortedNotes.map(note => {
+        const midiDiff = note.midi - lastMidiNote;
+        
+        // Adjust beat based on interval. Larger jumps have a bigger effect.
+        if (Math.abs(midiDiff) > 12) {
+             currentBeat += Math.sign(midiDiff) * 20; // Big jump
+        } else if (Math.abs(midiDiff) > 5) {
+             currentBeat += Math.sign(midiDiff) * 10; // Medium jump
+        } else {
+             currentBeat += midiDiff * 2; // small step
+        }
+
+        // Clamp the value to the 8-bit range [0, 255]
+        currentBeat = Math.max(0, Math.min(255, currentBeat));
+        
+        lastMidiNote = note.midi;
+        
+        return {
+            ...note,
+            ledBeat: currentBeat
+        };
+    });
+}
+
+
+function getMelodyArrayAsString(track: Track, tempoMultiplier: number): string {
+    const processedNotes = preProcessTrackForLedBeat(track);
     const codeNotes: string[] = [];
     let lastTime = 0;
     const effectiveTempoMultiplier = 1.0 / (tempoMultiplier || 1.0);
 
-    for (const note of sortedNotes) {
+    for (const note of processedNotes) {
         const pauseDuration = Math.round((note.time - lastTime) * 1000 * effectiveTempoMultiplier);
         if (pauseDuration > 10) {
-            codeNotes.push(`  {0, ${pauseDuration}, 0}`);
+            codeNotes.push(`  {0, ${pauseDuration}, 0, 0}`);
         }
 
         const noteDuration = Math.round(note.duration * 1000 * effectiveTempoMultiplier);
         const frequency = Math.round(midiNoteToFrequency(note.midi));
         const velocity = Math.round(note.velocity * 127);
         
-        let noteString = `  {${frequency}, ${noteDuration}, ${velocity}}`;
+        let noteString = `  {${frequency}, ${noteDuration}, ${velocity}, ${note.ledBeat}}`;
         codeNotes.push(noteString);
 
         lastTime = note.time + note.duration;
@@ -92,7 +124,8 @@ function getMelodyArrayAsString(track: Track, tempoMultiplier: number): string {
 export function generateEsp32Code(
   track: Track,
   pin: number,
-  options: CodeGenerationOptions
+  options: CodeGenerationOptions,
+  songTitle?: string | null
 ): string {
   if (!track) {
     return "// No track selected to generate code.";
@@ -100,6 +133,7 @@ export function generateEsp32Code(
 
   let code = `/*
  * MidiMelody - ESP32 Buzzer Code
+ * Song: ${songTitle || 'Untitled'}
  * Track: ${track.name || `Track ${track.channel}`}
  *
  * Upload this code to your ESP32 board.
@@ -299,9 +333,10 @@ void playNote(int freq, int duration${options.useDynamics ? ', int velocity' : '
 export function generateAdvancedEsp32Code(
   track: Track,
   pin: number,
-  options: CodeGenerationOptions
+  options: CodeGenerationOptions,
+  songTitle?: string | null
 ): string {
-    return generateAdvancedEsp32CodeWithHeader(track, pin, options).fullIno;
+    return generateAdvancedEsp32CodeWithHeader(track, pin, options, songTitle).fullIno;
 }
 
 
@@ -309,7 +344,8 @@ export function generateAdvancedEsp32Code(
 export function generateAdvancedEsp32CodeWithHeader(
   track: Track,
   pin: number,
-  options: CodeGenerationOptions
+  options: CodeGenerationOptions,
+  songTitle?: string | null
 ): AdvancedCodeParts {
   if (!track) {
     const placeholder = "// No track selected to generate code.";
@@ -483,6 +519,7 @@ void loop() {
 
   const fullIno = `/*
  * MidiMelody - Advanced ESP32 Buzzer Code (Full Sketch)
+ * Song: ${songTitle || 'Untitled'}
  * Track: ${track.name || `Track ${track.channel}`}
  */
 
@@ -519,6 +556,7 @@ ${playNoteFunction}
 
   const mainIno = `/*
  * MidiMelody - Advanced ESP32 Buzzer Code (Main Sketch)
+ * Song: ${songTitle || 'Untitled'}
  * Track: ${track.name || `Track ${track.channel}`}
  *
  * This sketch requires the "melody.h" file to be in the same directory.
@@ -534,6 +572,7 @@ ${playNoteFunction}
   
   const headerFile = `/*
  * MidiMelody - Melody Header File
+ * Song: ${songTitle || 'Untitled'}
  * Track: ${track.name || `Track ${track.channel}`}
  */
 
@@ -565,7 +604,8 @@ ${numNotesString}
 
 export function generateEsp32DuetCode(
   tracks: [Track, Track],
-  options: [CodeGenerationOptions, CodeGenerationOptions]
+  options: [CodeGenerationOptions, CodeGenerationOptions],
+  songTitle?: string | null
 ): DuetCodeParts {
     const [track1, track2] = tracks;
     const [options1, options2] = options;
@@ -591,6 +631,7 @@ export function generateEsp32DuetCode(
 
     const headerFile = `/*
  * MidiMelody - Duet Melody Header File
+ * Song: ${songTitle || 'Untitled'}
  * Track 1: ${track1.name || `Track ${track1.channel}`}
  * Track 2: ${track2.name || `Track ${track2.channel}`}
  */
@@ -609,6 +650,7 @@ struct NoteDef {
   int freq;
   int duration;
   int velocity;
+  int ledBeat;
 };
 
 // Player State Machine
@@ -646,6 +688,7 @@ ${numNotes2String}
 
     const mainIno = `/*
  * MidiMelody - Non-Blocking Duet Player with Dynamic LEDs
+ * Song: ${songTitle || 'Untitled'}
  *
  * This sketch plays two melodies simultaneously on two different buzzers
  * and controls two LEDs whose brightness corresponds to the note frequency.
@@ -705,13 +748,13 @@ void setup() {
   // Setup Player 1
   ledcSetup(player1.buzzerLedcChannel, 5000, 8); // Buzzer
   ledcAttachPin(player1.buzzerPin, player1.buzzerLedcChannel);
-  ledcSetup(player1.ledLedcChannel, 5000, 8); // LED
+  ledcSetup(player1.ledLedcChannel, 5000, 8); // LED, 8-bit resolution
   ledcAttachPin(player1.ledPin, player1.ledLedcChannel);
 
   // Setup Player 2
   ledcSetup(player2.buzzerLedcChannel, 5000, 8); // Buzzer
   ledcAttachPin(player2.buzzerPin, player2.buzzerLedcChannel);
-  ledcSetup(player2.ledLedcChannel, 5000, 8); // LED
+  ledcSetup(player2.ledLedcChannel, 5000, 8); // LED, 8-bit resolution
   ledcAttachPin(player2.ledPin, player2.ledLedcChannel);
 
 
@@ -746,111 +789,58 @@ void resetPlayers() {
 }
 
 void updatePlayer(Player& player) {
-  if (player.isFinished) {
-    return;
-  }
-  
-  unsigned long currentTime = millis();
-  
-  // Check if current note's duration has passed
-  if (player.currentNoteIndex < 0 || currentTime - player.noteStartTime >= player.melody[player.currentNoteIndex].duration) {
-    
-    // Advance to the next note
-    player.currentNoteIndex++;
-
-    // Check if the melody has finished
-    if (player.currentNoteIndex >= player.numNotes) {
-      player.isFinished = true;
-      ledcWriteTone(player.buzzerLedcChannel, 0); // Turn off buzzer
-      ledcWrite(player.ledLedcChannel, 0);       // Turn off LED
-      return;
+    if (player.isFinished) {
+        return;
     }
-    
-    // Start the new note
-    player.noteStartTime = currentTime;
-    NoteDef currentNote = player.melody[player.currentNoteIndex];
 
-    // ======================= LED UPDATE WITH MORE VISIBLE CHANGES =======================
-    if (currentNote.freq > 0) {
-        // -------------------- BUZZER --------------------
-        int buzzerDutyCycle;
-        if (player.useDynamics) {
-            buzzerDutyCycle = map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle);
-        } else {
-            buzzerDutyCycle = player.maxDutyCycle;
-        }
-        ledcWriteTone(player.buzzerLedcChannel, currentNote.freq);
-        ledcWrite(player.buzzerLedcChannel, buzzerDutyCycle);
+    unsigned long currentTime = millis();
 
-        // -------------------- LED --------------------
-        // 1. Normalize frequency & velocity
-        float normFreq = (float)(currentNote.freq - player.ledMinFreq) / (player.ledMaxFreq - player.ledMinFreq);
-        normFreq = constrain(normFreq, 0.0, 1.0);
-        float normVelocity = (float)currentNote.velocity / 127.0;
-
-        // 2. Exponential brightness curve for frequency
-        float freqBrightness = pow(normFreq, 2.5); // Makes high notes much brighter
-
-        // 3. Combine with velocity
-        float finalBrightnessFactor = freqBrightness * normVelocity;
+    // Check if current note's duration has passed
+    if (player.currentNoteIndex < 0 || (currentTime - player.noteStartTime) >= player.melody[player.currentNoteIndex].duration) {
         
-        // 4. Map the combined factor to the desired LED brightness range
-        int ledDutyCycle = map(finalBrightnessFactor * 1000, 0, 1000, player.ledMinBrightness, player.ledMaxBrightness);
+        // Turn off the LED for the previous note
+        if (player.currentNoteIndex >= 0) {
+           ledcWrite(player.ledLedcChannel, 0);
+        }
+        delay(1); // Brief pause to make the flicker noticeable
 
-        // 5. Write to the LED channel
-        ledcWrite(player.ledLedcChannel, constrain(ledDutyCycle, 0, 255));
+        // Advance to the next note
+        player.currentNoteIndex++;
 
-    } else {
-        // Pause - turn off everything
-        ledcWriteTone(player.buzzerLedcChannel, 0);
-        ledcWrite(player.ledLedcChannel, 0);
+        if (player.currentNoteIndex >= player.numNotes) {
+            player.isFinished = true;
+            ledcWriteTone(player.buzzerLedcChannel, 0); // Turn off buzzer
+            ledcWrite(player.ledLedcChannel, 0);      // Ensure LED is off
+            return;
+        }
+
+        player.noteStartTime = currentTime;
+        NoteDef currentNote = player.melody[player.currentNoteIndex];
+        
+        if (currentNote.freq > 0) {
+            // Play buzzer
+            int buzzerDutyCycle = player.useDynamics ? map(currentNote.velocity, 0, 127, 30, player.maxDutyCycle) : player.maxDutyCycle;
+            ledcWriteTone(player.buzzerLedcChannel, currentNote.freq);
+            ledcWrite(player.buzzerLedcChannel, buzzerDutyCycle);
+            
+            // Turn on LED for the new note
+            ledcWrite(player.ledLedcChannel, currentNote.ledBeat);
+        } else {
+            // It's a pause, turn everything off for this player
+            ledcWriteTone(player.buzzerLedcChannel, 0);
+            ledcWrite(player.ledLedcChannel, 0);
+        }
     }
-  }
 }
 `;
 
     const fullIno = `/*
  * MidiMelody - Non-Blocking Duet Player (Full Sketch)
+ * Song: ${songTitle || 'Untitled'}
  */
 #include "Arduino.h"
 
-// --- Note & Player Definitions ---
-struct NoteDef {
-  int freq;
-  int duration;
-  int velocity;
-};
-
-// Player State Machine
-struct Player {
-  const int buzzerPin;
-  const int ledPin;
-  const int buzzerLedcChannel;
-  const int ledLedcChannel;
-  const int maxDutyCycle;
-  const bool useDynamics;
-  const int ledMinFreq;
-  const int ledMaxFreq;
-  const int ledMinBrightness;
-  const int ledMaxBrightness;
-
-  const NoteDef* melody;
-  const int numNotes;
-
-  int currentNoteIndex;
-  unsigned long noteStartTime;
-  bool isFinished;
-};
-
-
-// --- Melody Data ---
-// Melody for Player 1
-${melody1ArrayString}
-${numNotes1String}
-
-// Melody for Player 2
-${melody2ArrayString}
-${numNotes2String}
+${headerFile.substring(headerFile.indexOf("struct NoteDef"))}
 
 ${mainIno.substring(mainIno.indexOf("// Forward declarations"))}
 `;
@@ -869,7 +859,8 @@ ${mainIno.substring(mainIno.indexOf("// Forward declarations"))}
 export function generateEsp32WebCode(
   track: Track,
   pin: number,
-  options: CodeGenerationOptions
+  options: CodeGenerationOptions,
+  songTitle?: string | null
 ): string {
   if (!track || !options.wifiSsid) {
     return "// Select a track and provide Wi-Fi credentials to generate code.";
@@ -880,6 +871,8 @@ export function generateEsp32WebCode(
   return `
 /*
  * MidiMelody - Web Configurator
+ * Song: ${songTitle || 'Untitled'}
+ * Track: ${track.name || `Track ${track.channel}`}
  * 
  * Connect your ESP32 to your Wi-Fi network and control melody playback
  * from a web browser on any device on the same network.
@@ -1088,5 +1081,33 @@ void playMelodyTask(void* pvParameters) {
 }
   `;
 }
-    
 
+function generateMelodyArray(track: Track, useDynamics: boolean, tempoMultiplier: number | undefined) {
+    const sortedNotes = [...track.notes].sort((a, b) => a.time - b.time);
+    
+    let notes: string[] = [];
+    let lastTime = 0;
+    const effectiveTempoMultiplier = 1.0 / (tempoMultiplier || 1.0);
+
+    for (const note of sortedNotes) {
+        const pauseDuration = Math.round((note.time - lastTime) * 1000 * effectiveTempoMultiplier);
+        if (pauseDuration > 10) {
+            notes.push(`  {0, ${pauseDuration}${useDynamics ? ", 0" : ""}}`);
+        }
+
+        const noteDuration = Math.round(note.duration * 1000 * effectiveTempoMultiplier);
+        const frequency = Math.round(midiNoteToFrequency(note.midi));
+        const velocity = Math.round(note.velocity * 127);
+        
+        let noteString = `  {${frequency}, ${noteDuration}`;
+        if (useDynamics) {
+            noteString += `, ${velocity}`;
+        }
+        noteString += `}`;
+        notes.push(noteString);
+
+        lastTime = note.time + note.duration;
+    }
+
+    return { notes, lastTime };
+}
